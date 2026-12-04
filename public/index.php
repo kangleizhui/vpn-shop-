@@ -5,7 +5,7 @@ require __DIR__ . '/../app/hiddify.php';
 require __DIR__ . '/../app/payment.php';
 require __DIR__ . '/../app/alipay.php';
 require __DIR__ . '/../app/wechat.php';
-require_once __DIR__ . '/../app/mailer.php';
+require __DIR__ . '/../app/mailer.php';
 require __DIR__ . '/../app/notify.php';
 require __DIR__ . '/../app/update.php';
 require __DIR__ . '/../app/theme.php';
@@ -42,18 +42,11 @@ function nav_links(): array {
     }
     return $out;
 }
-// 客户端安装包的兜底地址：本项目自己的 Release（不用上游项目，避免对方改文件名）
-const DL_RELEASE = 'https://github.com/kangleizhui/vpn-shop-wzb/releases/download/dl-v1/';
 function tut_dl_local(string $file): bool {
     return is_file(__DIR__ . '/downloads/' . $file);
 }
-function tut_dl(string $file, string $fallback = ''): string {
-    if (tut_dl_local($file)) return '/downloads/' . $file;
-    if ($fallback !== '') return $fallback;
-    return DL_RELEASE . $file;
-}
-function dl_attr(string $file): string {
-    return tut_dl_local($file) ? ' download' : ' target="_blank" rel="noopener"';
+function tut_dl(string $file, string $fallback): string {
+    return tut_dl_local($file) ? '/downloads/' . $file : $fallback;
 }
 function mock_pay_box(string $orderNo): void {
     echo '<div class="paygroup"><div class="paygrouptitle">测试</div>';
@@ -91,63 +84,36 @@ function nav(): void {
     echo '<button class="menubtn" id="menubtn" aria-label="菜单" aria-expanded="false"><i></i><i></i><i></i></button>';
     echo '<a class="brand" href="/"><span class="logo">⚡</span>' . e($site) . '</a>';
     if ($adminPage) {
-        echo '<div class="navright"><a class="btn xs ghost" href="/">返回首页</a></div>';
+        echo '<nav><a href="/">返回首页</a></nav>';
+    } elseif ($reqPath === '/query') {
+        echo '<nav><a href="/">套餐</a></nav>';
     } else {
-        $cu = user_current();
-        echo '<div class="navright">';
-        if ($cu) {
-            echo $reqPath === '/account'
-                ? '<a class="btn xs ghost" href="/">返回首页</a>'
-                : '<a class="btn xs ghost" href="/account">个人中心</a>';
-        } elseif ($reqPath !== '/login' && $reqPath !== '/register') {
-            echo '<a class="btn xs ghost" href="/login">登录</a>';
-        }
-        echo '</div>';
+        echo '<nav><a href="/query">我的订阅</a></nav>';
     }
     echo '</div></header>';
 
     if ($adminPage) {
-        $groups = [
-            ['name' => '', 'items' => [['概览', '/admin']]],
-            ['name' => '用户与订单', 'items' => [['订单', '/admin/orders'], ['用户', '/admin/users']]],
-            ['name' => '商品与节点', 'items' => [['套餐', '/admin/plans'], ['服务器', '/admin/servers']]],
-            ['name' => '运营', 'items' => [['工单', '/admin/tickets'], ['优惠码', '/admin/coupons'], ['公告', '/admin/notices'], ['知识库', '/admin/kb']]],
-            ['name' => '系统', 'items' => [['流量', '/admin/traffic'], ['设置', '/admin/settings']]],
+        $items = [
+            ['概览', '/admin'],
+            ['订单', '/admin/orders'],
+            ['用户', '/admin/users'],
+            ['服务器', '/admin/servers'],
+            ['套餐', '/admin/plans'],
+            ['设置', '/admin/settings'],
         ];
         echo '<div class="mask" id="menumask"></div>';
         echo '<aside class="drawer" id="drawer"><div class="drawerhd">管理后台</div>';
-        foreach ($groups as $g) {
-            if ($g['name'] === '') {
-                foreach ($g['items'] as $it) {
-                    echo '<a' . ($reqPath === $it[1] ? ' class="on"' : '') . ' href="' . e($it[1]) . '">' . e($it[0]) . '</a>';
-                }
-                continue;
-            }
-            $open = false;
-            foreach ($g['items'] as $it) {
-                if ($reqPath === $it[1] || str_starts_with($reqPath, $it[1] . '/')) $open = true;
-            }
-            echo '<details class="dgroup"' . ($open ? ' open' : '') . '><summary>' . e($g['name']) . '</summary>';
-            foreach ($g['items'] as $it) {
-                $on = ($reqPath === $it[1] || str_starts_with($reqPath, $it[1] . '/'));
-                echo '<a' . ($on ? ' class="on"' : '') . ' href="' . e($it[1]) . '">' . e($it[0]) . '</a>';
-            }
-            echo '</details>';
+        foreach ($items as $it) {
+            $cls = ($reqPath === $it[1]) ? ' class="on"' : '';
+            echo '<a' . $cls . ' href="' . e($it[1]) . '">' . e($it[0]) . '</a>';
         }
         echo '<div class="drawerhr"></div><a href="/">前台首页</a><a href="/admin/logout">退出登录</a></aside>';
     } else {
         echo '<div class="mask" id="menumask"></div>';
-        $navItems = [
-            ['套餐首页', '/'],
-            ['个人中心', '/account'],
-            ['帮助中心', '/kb'],
-            ['提交工单', '/ticket'],
-        ];
-        echo '<aside class="drawer" id="drawer"><div class="drawerhd">' . e(cfg('site_name', '菜单')) . '</div>';
-        foreach ($navItems as $ni) {
-            if ($ni[1] === '/account' && $cu) continue;
-            echo '<a' . ($reqPath === $ni[1] ? ' class="on"' : '') . ' href="' . e($ni[1]) . '">' . e($ni[0]) . '</a>';
-        }
+        echo '<aside class="drawer" id="drawer"><div class="drawerhd">菜单</div>';
+        echo '<a href="/">首页</a>';
+        echo '<a href="/query">我的订阅</a>';
+        echo '<a href="/admin">管理后台</a>';
         $links = nav_links();
         if ($links) {
             echo '<div class="drawerhr"></div>';
@@ -205,87 +171,27 @@ function plan_form(array $src, string $action, string $err, string $title): void
     $tnum  = (string)($src['traffic_gb'] ?? '');
     $on    = array_key_exists('enabled', $src) ? (int)$src['enabled'] : 1;
     $v = function ($k, $d = '') use ($src) { return e((string)($src[$k] ?? $d)); };
-
-    echo '<div class="pagehead"><div><h2 style="margin:0">' . e($title) . '</h2>';
-    echo '<p class="muted small" style="margin:4px 0 0">' . ($kind === 'topup' ? '加量包只增加流量，不延长到期时间。' : '名称、流量、周期价格会直接显示在前台。') . '</p></div>';
-    echo '<a class="btn ghost" href="/admin/plans">返回套餐</a></div>';
-    if ($err !== '') echo '<div class="alert err">' . e($err) . '</div>';
-
-    echo '<form method="post"' . ($action !== '' ? ' action="' . e($action) . '"' : '') . '>' . csrf_field();
+    echo '<div class="actions" style="justify-content:space-between;align-items:center">';
+    echo '<h2 style="margin:0">' . e($title) . '</h2><a class="btn ghost" href="/admin/plans">返回套餐管理</a></div>';
     echo '<div class="panel">';
-
-    echo '<div class="fsec"><h3>基本信息</h3><p>决定卖什么，以及能不能选地区。</p></div>';
-    echo '<label>套餐名称<input type="text" name="name" required placeholder="例如：标准订阅" value="' . $v('name') . '"></label>';
-    echo '<div class="row2">';
-    echo '<label>套餐类型<select name="kind" id="plankind" data-nice onchange="planKindUI()">'
-       . '<option value="normal"' . ($kind === 'normal' ? ' selected' : '') . '>普通套餐（新开 / 续费）</option>'
-       . '<option value="topup"' . ($kind === 'topup' ? ' selected' : '') . '>流量加量包（只加流量）</option></select></label>';
-    echo '<label id="planScopeWrap"' . ($kind === 'topup' ? ' style="display:none"' : '') . '>节点范围<select name="scope" data-nice>'
-       . '<option value="single"' . ($scope === 'single' ? ' selected' : '') . '>单地区（用户选一个地区）</option>'
-       . '<option value="all"' . ($scope === 'all' ? ' selected' : '') . '>全地区（一个订阅含全部节点）</option></select></label>';
-    echo '</div>';
-    echo '<label>套餐描述（选填）<input type="text" name="descr" placeholder="100GB / 30天，留空自动生成" value="' . $v('descr') . '"></label>';
-
-    echo '<div class="fsec"><h3>流量与时长</h3><p>周期价里没单独填流量时，用这里的流量。</p></div>';
-    echo '<div class="row3">';
-    echo '<label>流量<input name="traffic_gb" type="number" step="0.001" min="0.001" required placeholder="100" value="' . e($tnum) . '"></label>';
-    echo '<label>单位<select name="traffic_unit" data-nice>'
-       . '<option value="mb"' . ($unit === 'mb' ? ' selected' : '') . '>MB</option>'
-       . '<option value="gb"' . ($unit === 'gb' ? ' selected' : '') . '>GB</option>'
-       . '<option value="tb"' . ($unit === 'tb' ? ' selected' : '') . '>TB</option></select></label>';
-    echo '<label id="planDaysWrap"' . ($kind === 'topup' ? ' style="display:none"' : '') . '>有效期（天）<input name="days" id="plandays" type="number" min="0" value="' . $v('days', '30') . '"' . ($kind === 'topup' ? ' disabled' : ' required') . '></label>';
-    echo '</div>';
-    echo '<label class="row" id="planNoExpireWrap"' . ($kind === 'topup' ? ' style="display:none"' : '') . '><input type="checkbox" name="no_expire" value="1"' . ($noExp ? ' checked' : '') . ' onchange="planNoExpireUI(this)"> 纯流量套餐（不设到期，流量用完为止）</label>';
-
-    echo '<div class="fsec"><h3>价格</h3><p>勾选周期并填价格，前台显示多个周期；只填基础价格就是单周期套餐。</p></div>';
-    echo '<div class="row2">';
-    echo '<label>基础价格（元）<input name="price" type="number" step="0.01" min="0" value="' . $v('price', '9.90') . '" required></label>';
-    echo '<label>角标（选填）<input type="text" name="badge" placeholder="推荐" value="' . $v('badge') . '"></label>';
-    echo '</div>';
-    $ppx = [];
-    if ((int)($src['id'] ?? 0) > 0) {
-        foreach (plan_prices((int)$src['id']) as $r) $ppx[(string)$r['period']] = $r;
-    }
-    echo '<div class="ppwrap"><div class="pphead"><span>周期</span><span>天数</span><span>流量 GB</span><span>价格 元</span></div>';
-    foreach ([['month', '月付', 30], ['quarter', '季付', 90], ['half_year', '半年付', 180], ['year', '年付', 365]] as $ppd) {
-        $r = $ppx[$ppd[0]] ?? null;
-        $tgb = $r ? (float)($r['traffic_gb'] ?? 0) : 0;
-        echo '<div class="pprow">';
-        echo '<label class="row" style="margin:0"><input type="checkbox" name="pp_on[' . $ppd[0] . ']" value="1"' . ($r ? ' checked' : '') . '> ' . $ppd[1] . '</label>';
-        echo '<input type="number" name="pp_days[' . $ppd[0] . ']" value="' . ($r ? (int)$r['days'] : $ppd[2]) . '" min="1" placeholder="' . $ppd[2] . '">';
-        echo '<input type="number" step="0.001" name="pp_traffic[' . $ppd[0] . ']" value="' . ($tgb > 0 ? $tgb : '') . '" placeholder="同套餐">';
-        echo '<input type="number" step="0.01" name="pp_price[' . $ppd[0] . ']" value="' . e($r ? (string)$r['price'] : '') . '" placeholder="售价">';
-        echo '</div>';
-    }
-    echo '</div>';
-
-    echo '<div class="fsec"><h3>显示设置</h3></div>';
-    echo '<div class="row2">';
-    echo '<label>排序（越小越靠前）<input name="sort" type="number" value="' . $v('sort', '0') . '"></label>';
-    echo '<label class="row" style="margin:0;align-self:end;padding-bottom:10px"><input type="checkbox" name="enabled" value="1"' . ($on ? ' checked' : '') . '> 立即上架</label>';
-    echo '</div>';
-
-    echo '<div class="actions" style="margin-top:18px"><button class="btn">保存套餐</button><a class="btn ghost" href="/admin/plans">取消</a></div>';
-    echo '</div></form>';
+    if ($err !== '') echo '<div class="alert err">' . e($err) . '</div>';
+    echo '<form method="post"' . ($action !== '' ? ' action="' . e($action) . '"' : '') . '>' . csrf_field();
     echo '<script>function planKindUI(){var s=document.getElementById("plankind");if(!s)return;var t=s.value==="topup";'
-       . '["planDaysWrap","planScopeWrap","planNoExpireWrap"].forEach(function(id){var el=document.getElementById(id);if(el)el.style.display=t?"none":"";});'
-       . 'var d=document.getElementById("plandays");if(d){d.disabled=t;d.required=!t;}}'
-       . 'function planNoExpireUI(cb){var w=document.getElementById("planDaysWrap"),d=document.getElementById("plandays");if(!w||!d)return;'
-       . 'w.style.display=cb.checked?"none":"";d.disabled=cb.checked;d.required=!cb.checked;}</script>';
-}
-
-function plan_prices_save(int $planId, array $post): void {
-    db()->prepare("DELETE FROM plan_prices WHERE plan_id=?")->execute([$planId]);
-    $labels = ['month' => '月付', 'quarter' => '季付', 'half_year' => '半年付', 'year' => '年付'];
-    $sort = ['month' => 1, 'quarter' => 2, 'half_year' => 3, 'year' => 4];
-    $ins = db()->prepare("INSERT INTO plan_prices (plan_id,period,label,days,price,sort,enabled,traffic_gb) VALUES (?,?,?,?,?,?,1,?)");
-    foreach ((array)($post['pp_on'] ?? []) as $period => $on) {
-        if (!isset($labels[$period])) continue;
-        $days = (int)($post['pp_days'][$period] ?? 0);
-        $price = (float)($post['pp_price'][$period] ?? 0);
-        if ($days <= 0 || $price <= 0) continue;
-        $ins->execute([$planId, $period, $labels[$period], $days, $price, $sort[$period], (float)($post['pp_traffic'][$period] ?? 0)]);
-    }
+       . 'document.getElementById("planNoExpireWrap").style.display=t?"none":"";'
+       . 'document.getElementById("planDaysWrap").style.display=t?"none":"";'
+       . 'document.getElementById("planScopeWrap").style.display=t?"none":"";'
+       . 'var d=document.getElementById("plandays");if(d){d.disabled=t;d.required=!t;}}</script>';
+    echo '<label>套餐类型<select name="kind" id="plankind" data-nice onchange="planKindUI()"><option value="normal"' . ($kind === 'normal' ? ' selected' : '') . '>普通套餐（新开 / 续费）</option><option value="topup"' . ($kind === 'topup' ? ' selected' : '') . '>流量加量包（只加流量，不延长到期）</option></select></label>';
+    echo '<div class="row2"><label>名称<input type="text" name="name" required value="' . $v('name') . '"></label><label>排序<input name="sort" type="number" value="' . $v('sort', '0') . '"></label></div>';
+    echo '<label class="row" id="planNoExpireWrap" style="margin:8px 0;display:' . ($kind === 'topup' ? 'none' : '') . '"><input type="checkbox" name="no_expire" value="1"' . ($noExp ? ' checked' : '') . ' onchange="var w=document.getElementById(\'planDaysWrap\'),d=document.getElementById(\'plandays\');w.style.display=this.checked?\'none\':\'\';d.disabled=this.checked;d.required=!this.checked;"> 纯流量套餐（不设到期时间，流量用完为止）</label>';
+    echo '<div class="row2"><label id="planDaysWrap"' . ($kind === 'topup' ? ' style="display:none"' : '') . '>天数<input name="days" id="plandays" type="number" value="' . $v('days', '30') . '"' . ($kind === 'topup' ? ' disabled' : ' required') . '></label><label>流量数量<input name="traffic_gb" type="number" step="0.001" min="0.001" value="' . e($tnum) . '" required placeholder="可填 0.5 / 0.001"></label></div>';
+    echo '<label>流量单位<select name="traffic_unit" data-nice><option value="mb"' . ($unit === 'mb' ? ' selected' : '') . '>MB</option><option value="gb"' . ($unit === 'gb' ? ' selected' : '') . '>GB（1 GB = 1024 MB）</option><option value="tb"' . ($unit === 'tb' ? ' selected' : '') . '>TB（1 TB = 1024 GB）</option></select></label>';
+    echo '<div class="row2"><label>价格<input name="price" type="number" step="0.01" value="' . $v('price', '9.90') . '" required></label><label>角标<input type="text" name="badge" placeholder="推荐" value="' . $v('badge') . '"></label></div>';
+    echo '<label id="planScopeWrap"' . ($kind === 'topup' ? ' style="display:none"' : '') . '>节点范围<select name="scope" data-nice><option value="single"' . ($scope === 'single' ? ' selected' : '') . '>单地区（用户选择一个地区）</option><option value="all"' . ($scope === 'all' ? ' selected' : '') . '>全地区（包含所有服务器，一个订阅链接）</option></select></label>';
+    echo '<label>描述<input type="text" name="descr" placeholder="100GB / 30天，纯流量填 100GB / 不限时" value="' . $v('descr') . '"></label>';
+    echo '<label class="row"><input type="checkbox" name="enabled" value="1"' . ($on ? ' checked' : '') . '> 立即上架</label>';
+    echo '<div class="actions"><button class="btn">保存套餐</button><a class="btn ghost" href="/admin/plans">取消</a></div>';
+    echo '</form></div>';
 }
 
 /* ================= 前台 ================= */
@@ -297,10 +203,6 @@ if ($path === '/') {
         echo '<section class="hero"><h1>高速稳定 · 全球节点</h1>';
         echo '<p class="sub">一键接入，多协议支持，解锁 Google / YouTube / ChatGPT。最低 ¥' . e(money($min)) . ' 起。</p>';
         echo '<div class="chips"><span>✅ 多协议</span><span>✅ 不限速</span><span>✅ 秒开</span><span>✅ 自动开通</span></div></section>';
-        $ann = db()->query("SELECT * FROM announcements WHERE enabled=1 ORDER BY sort DESC,id DESC LIMIT 1")->fetch();
-        if ($ann) {
-            echo '<div class="alert ok"><b>📢 ' . e((string)$ann['title']) . '</b>　' . nl2br(e((string)$ann['content'])) . '</div>';
-        }
 
         if (!shop_ready()) {
             echo '<div class="alert warn">暂无可用节点，请稍后再来。</div>';
@@ -317,13 +219,7 @@ if ($path === '/') {
             echo '<div class="card plan' . ($p['badge'] !== '' ? ' featured' : '') . '">';
             if ($p['badge'] !== '') echo '<div class="badge">' . e($p['badge']) . '</div>';
             echo '<h3>' . e($p['name']) . '</h3>';
-            $pp = plan_prices((int)$p['id']);
-            $minP = $pp ? min(array_map(fn($r) => (float)$r['price'], $pp)) : (float)$p['price'];
-            echo '<div class="price"><span class="cur">¥</span>' . e(money($minP)) . '<em style="font-size:12px;opacity:.6"> 起</em></div>';
-            if (count($pp) > 1) {
-                $labs = array_map(fn($r) => $r['label'] . ' ¥' . money((float)$r['price']), $pp);
-                echo '<p class="muted small" style="margin:-4px 0 6px">' . e(implode(' · ', $labs)) . '</p>';
-            }
+            echo '<div class="price"><span class="cur">¥</span>' . e(money((float)$p['price'])) . '</div>';
             $isTop = (($p['kind'] ?? 'normal') === 'topup');
             $pDesc = $p['descr'] !== '' ? $p['descr']
                    : ($isTop ? '+' . gb_text($p['traffic_gb']) . ' · 不延长到期'
@@ -344,53 +240,30 @@ if ($path === '/') {
 }
 
 elseif ($path === '/buy') {
-    $bu = user_current();
-    if (!$bu) { flash('请先登录再购买', 'err'); redirect('/login?next=' . urlencode('/buy?plan=' . (int)($_GET['plan'] ?? 0) . '&period=' . (string)($_GET['period'] ?? ''))); }
     $planId = (int)($_GET['plan'] ?? 0);
     $st = db()->prepare("SELECT * FROM plans WHERE id=? AND enabled=1");
     $st->execute([$planId]);
     $plan = $st->fetch();
     if (!$plan) { flash('套餐不存在或已下架', 'err'); redirect('/'); }
-    $isTopup = plan_kind($planId) === 'topup';
-    $periods = plan_prices($planId);
-    $period  = (string)($_GET['period'] ?? '');
-    $row     = $periods ? (plan_price_row($planId, $period) ?: $periods[0]) : null;
-    if (!$row) { flash('该套餐暂未配置价格', 'err'); redirect('/'); }
-    $periodTraffic = (float)($row['traffic_gb'] ?? 0) > 0 ? (float)$row['traffic_gb'] : (float)$plan['traffic_gb'];
     $servers = all_servers(true);
-    $scope = plan_scope($planId);
+    $scope = plan_scope((int)$plan['id']);
 
-    page('购买 ' . $plan['name'], function () use ($plan, $servers, $scope, $periods, $row, $isTopup, $bu, $periodTraffic) {
+    page('购买 ' . $plan['name'], function () use ($plan, $servers, $scope) {
         echo '<div class="panel narrow"><h2>' . e($plan['name']) . '</h2>';
-        echo '<p class="muted">' . e(gb_text($periodTraffic)) . ($isTopup ? ' · 不延长到期' : '') . '</p>';
-
-        if (!$isTopup && count($periods) > 1) {
-            echo '<label>选择周期</label><div class="periodpick">';
-            foreach ($periods as $r) {
-                $on = (string)$r['period'] === (string)$row['period'];
-                echo '<a class="period-chip' . ($on ? ' on' : '') . '" href="/buy?plan=' . (int)$plan['id'] . '&period=' . urlencode((string)$r['period']) . '">'
-                   . '<b>' . e((string)$r['label']) . '</b><span>¥' . e(money((float)$r['price'])) . '</span></a>';
-            }
-            echo '</div>';
-        }
-        echo '<div class="alert ok" style="margin-top:14px">合计 <b>¥' . e(money((float)$row['price'])) . '</b> · '
-           . e(days_label((int)$row['days'])) . ' · ' . e(gb_text($periodTraffic)) . '</div>';
-
+        echo '<p class="muted">' . e(days_label($plan['days'])) . ' · ' . e(gb_text($plan['traffic_gb'])) . ' · ¥' . e(money((float)$plan['price'])) . '</p>';
         echo '<form method="post" action="/order">' . csrf_field();
         echo '<input type="hidden" name="plan_id" value="' . (int)$plan['id'] . '">';
-        echo '<input type="hidden" name="period" value="' . e((string)$row['period']) . '">';
 
-        if ($isTopup) {
-            echo '<div class="alert warn">流量加量包：只增加 <b>' . gb_text($plan['traffic_gb']) . '</b> 流量，<b>到期时间不变</b>。</div>';
-            echo '<div class="kv"><span>购买账号</span><b>' . e((string)$bu['email']) . '</b></div><input type="hidden" name="email" value="' . e((string)$bu['email']) . '">';
+        if (($plan['kind'] ?? 'normal') === 'topup') {
+            echo '<div class="alert ok">流量加量包：只增加 <b>' . gb_text($plan['traffic_gb']) . '</b> 流量，<b>到期时间不变</b>，不延长天数。</div>';
+            echo '<label>邮箱（必须是已购买套餐的邮箱）<input type="email" name="email" required placeholder="you@example.com"></label>';
             echo '<label>联系方式（选填，QQ/微信）<input type="text" name="contact" placeholder="方便售后联系"></label>';
-            echo '<label>优惠码（选填）<input type="text" name="coupon" placeholder="没有就留空"></label>';
             echo '<button class="btn wide" type="submit">提交订单</button></form></div>';
             return;
         }
 
         if ($scope === 'all') {
-            echo '<div class="alert ok">本套餐包含 <b>全部 ' . count($servers) . ' 个地区</b>的节点，开通后一个订阅链接即可使用所有节点。</div>';
+            echo '<div class="alert ok">本套餐包含 <b>全部 ' . count($servers) . ' 个地区</b>的节点，开通后只需一个订阅链接即可使用所有节点。</div>';
             echo '<input type="hidden" name="server_id" value="0">';
             echo '<div class="regionpick">';
             foreach ($servers as $s) {
@@ -407,9 +280,8 @@ elseif ($path === '/buy') {
             echo '</div>';
         }
 
-        echo '<div class="kv"><span>购买账号</span><b>' . e((string)$bu['email']) . '</b></div><input type="hidden" name="email" value="' . e((string)$bu['email']) . '">';
+        echo '<label>邮箱（用于接收订阅，务必填写正确）<input type="email" name="email" required placeholder="you@example.com"></label>';
         echo '<label>联系方式（选填，QQ/微信）<input type="text" name="contact" placeholder="方便售后联系"></label>';
-        echo '<label>优惠码（选填）<input type="text" name="coupon" placeholder="输入优惠码可抵扣"></label>';
         echo '<button class="btn wide" type="submit">提交订单</button>';
         echo '</form></div>';
     });
@@ -419,46 +291,21 @@ elseif ($path === '/order' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $planId = (int)($_POST['plan_id'] ?? 0);
     $serverId = (int)($_POST['server_id'] ?? 0);
-    $au = user_current();
-    if (!$au) { flash('请先登录', 'err'); redirect('/login'); }
-    $email  = strtolower((string)$au['email']);
+    $email  = strtolower(trim((string)($_POST['email'] ?? '')));
     $contact = trim((string)($_POST['contact'] ?? ''));
-    $period = (string)($_POST['period'] ?? '');
     $st = db()->prepare("SELECT * FROM plans WHERE id=? AND enabled=1");
     $st->execute([$planId]);
     $plan = $st->fetch();
     if (!$plan) { flash('套餐不存在', 'err'); redirect('/'); }
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { flash('邮箱格式不正确', 'err'); redirect('/buy?plan=' . $planId); }
-
-    $isTopup = plan_kind($planId) === 'topup';
-    if ($isTopup) {
-        $row = ['period' => '', 'days' => 0, 'price' => (float)$plan['price'], 'label' => '加量包'];
-    } else {
-        $row = plan_price_row($planId, $period);
-        if (!$row) { flash('请选择有效的套餐周期', 'err'); redirect('/buy?plan=' . $planId); }
-    }
-    $price = (float)$row['price'];
-    $days  = (int)$row['days'];
-    $traffic = $isTopup ? (float)$plan['traffic_gb'] : ((float)($row['traffic_gb'] ?? 0) > 0 ? (float)$row['traffic_gb'] : (float)$plan['traffic_gb']);
-
-    // 优惠码
-    $couponCode = strtoupper(trim((string)($_POST['coupon'] ?? '')));
-    $cv = coupon_validate($couponCode, $email, $price);
-    if ($couponCode !== '' && !$cv['ok']) {
-        flash($cv['msg'], 'err');
-        redirect('/buy?plan=' . $planId . ($period !== '' ? '&period=' . urlencode($period) : ''));
-    }
-    $discount = $cv['ok'] ? (float)$cv['discount'] : 0.0;
-
-    if ($isTopup) {
+    if (plan_kind($planId) === 'topup') {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { flash('邮箱格式不正确', 'err'); redirect('/buy?plan=' . $planId); }
         $chk = topup_check($email);
         if (empty($chk['ok'])) { flash($chk['msg'], 'err'); redirect('/buy?plan=' . $planId); }
         $no = order_no();
-        $amount = max(0, round($price - $discount, 2));
-        $ins = db()->prepare("INSERT INTO orders (order_no,plan_id,plan_name,days,traffic_gb,amount,email,contact,status,created_at,server_id,region,note,type,period,coupon_code,discount_amount)
-                              VALUES (?,?,?,?,?,?,?,?,'pending',?,0,'加量包','topup','topup','',?,?)");
-        $ins->execute([$no, (int)$plan['id'], (string)$plan['name'], 0, (float)$plan['traffic_gb'], $amount,
-                       $email, $contact, now(), $couponCode, $discount]);
+        $ins = db()->prepare("INSERT INTO orders (order_no,plan_id,plan_name,days,traffic_gb,amount,email,contact,status,created_at,server_id,region,note)
+                              VALUES (?,?,?,?,?,?,?,?,'pending',?,0,'加量包','topup')");
+        $ins->execute([$no, (int)$plan['id'], (string)$plan['name'], 0, (float)$plan['traffic_gb'], (float)$plan['price'],
+                       $email, $contact, now()]);
         redirect('/pay/' . $no);
     }
 
@@ -470,33 +317,14 @@ elseif ($path === '/order' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$srv || !(int)$srv['enabled']) { flash('请选择有效的节点地区', 'err'); redirect('/buy?plan=' . $planId); }
         $region = server_region($srv);
     }
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { flash('邮箱格式不正确', 'err'); redirect('/buy?plan=' . $planId); }
 
-    // 订单类型：同套餐续费 / 换套餐抵扣 / 新购
-    $type = 'new'; $surplus = 0.0;
-    $st = db()->prepare("SELECT * FROM subs WHERE LOWER(email)=? AND status='active' AND expire_at>? ORDER BY id DESC LIMIT 1");
-    $st->execute([$email, now()]);
-    $prevSub = $st->fetch();
-    if ($prevSub) {
-        $q = db()->prepare("SELECT plan_id FROM orders WHERE sub_id=? ORDER BY id DESC LIMIT 1");
-        $q->execute([(int)$prevSub['id']]);
-        $prevPlanId = (int)$q->fetchColumn();
-        if ($prevPlanId === $planId) {
-            $type = 'renew';
-        } else {
-            $type = 'change';
-            $credit = change_surplus_credit($email, $price);
-            $surplus = (float)$credit['credit'];
-        }
-    }
-
-    $orderDays = $days > 0 ? $days : NO_EXPIRE_DAYS;
-    $amount = max(0, round($price - $discount - $surplus, 2));
     $no = order_no();
-    $note = $type === 'change' ? ('换套餐抵扣 ¥' . money($surplus)) : '';
-    $ins = db()->prepare("INSERT INTO orders (order_no,plan_id,plan_name,days,traffic_gb,amount,email,contact,status,created_at,server_id,region,note,type,period,surplus_amount,coupon_code,discount_amount)
-                          VALUES (?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,?)");
-    $ins->execute([$no, (int)$plan['id'], (string)$plan['name'], $orderDays, $traffic, $amount,
-                   $email, $contact, now(), $serverId, $region, $note, $type, (string)$row['period'], $surplus, $couponCode, $discount]);
+    $ins = db()->prepare("INSERT INTO orders (order_no,plan_id,plan_name,days,traffic_gb,amount,email,contact,status,created_at,server_id,region)
+                          VALUES (?,?,?,?,?,?,?,?,'pending',?,?,?)");
+    $orderDays = (int)$plan['days'] > 0 ? (int)$plan['days'] : NO_EXPIRE_DAYS;
+    $ins->execute([$no, $plan['id'], $plan['name'], $orderDays, $plan['traffic_gb'], $plan['price'],
+                   $email, $contact, now(), $serverId, $region]);
     redirect('/pay/' . $no);
 }
 
@@ -562,15 +390,6 @@ elseif (preg_match('#^/pay/([A-Za-z0-9]+)$#', $path, $m)) {
         csrf_check();
         $chosen = (string)($_POST['ch'] ?? '');
         if (in_array($chosen, pay_coming_soon(), true)) { flash('该支付方式开发中，请选择其他方式', 'err'); redirect('/pay/' . $o['order_no']); }
-        if ($chosen === 'balance') {
-            $bu = user_current();
-            if (!$bu) { flash('请先登录再使用余额支付', 'err'); redirect('/pay/' . $o['order_no']); }
-            if (strtolower((string)$bu['email']) !== strtolower((string)$o['email'])) { flash('请登录下单时用的邮箱账号再使用余额支付', 'err'); redirect('/pay/' . $o['order_no']); }
-            if ((float)$bu['balance'] + 0.001 < (float)$o['amount']) { flash('余额不足，请先充值', 'err'); redirect('/recharge'); }
-            db()->prepare("UPDATE users SET balance=balance-? WHERE id=?")->execute([(float)$o['amount'], (int)$bu['id']]);
-            mark_paid($o['order_no'], 'BAL' . time(), 'balance');
-            redirect('/order/' . $o['order_no']);
-        }
         if (!isset($avail[$chosen])) { flash('该支付方式暂不可用', 'err'); redirect('/pay/' . $o['order_no']); }
         try {
 
@@ -606,9 +425,7 @@ elseif (preg_match('#^/pay/([A-Za-z0-9]+)$#', $path, $m)) {
         }
     }
 
-    $balUser = user_current();
-    if ($balUser && strtolower((string)$balUser['email']) !== strtolower((string)$o['email'])) $balUser = null;
-    page('支付订单', function () use ($o, $avail, $chosen, $qr, $err, $balUser) {
+    page('支付订单', function () use ($o, $avail, $chosen, $qr, $err) {
         echo '<div class="panel narrow"><h2>订单支付</h2>';
         echo '<div class="kv"><span>订单号</span><b>' . e($o['order_no']) . '</b></div>';
         echo '<div class="kv"><span>套餐</span><b>' . e($o['plan_name']) . '</b></div>';
@@ -641,13 +458,6 @@ elseif (preg_match('#^/pay/([A-Za-z0-9]+)$#', $path, $m)) {
             }
         } else {
             echo '<div class="paylabel">选择支付方式</div>';
-            if ($balUser) {
-                $enough = (float)$balUser['balance'] + 0.001 >= (float)$o['amount'];
-                echo '<form method="post" style="margin:6px 0">' . csrf_field();
-                echo '<input type="hidden" name="ch" value="balance">';
-                echo '<button class="btn wide" type="submit"' . ($enough ? '' : ' disabled') . '>余额支付<span class="muted small" style="margin-left:8px">余额 ¥' . e(money((float)$balUser['balance'])) . ($enough ? '' : '（不足）') . '</span></button>';
-                echo '</form>';
-            }
             // 只显示真正可用的通道，未开通/开发中的一律不渲染
             foreach (pay_categories() as $cat) {
                 $rows = [];
@@ -754,7 +564,7 @@ elseif (preg_match('#^/s/([a-f0-9]{16,64})$#', $path, $m)) {
         nav();
         echo '<main class="wrap"><div class="panel narrow center" style="padding:48px 24px">';
         echo '<h2>订阅不存在</h2><p class="muted">链接可能不完整，或订阅已被删除。</p>';
-        echo '<p style="margin-top:18px"><a class="btn" href="/account">去我的订阅</a></p></div></main>';
+        echo '<p style="margin-top:18px"><a class="btn" href="/query">用邮箱查询订阅</a></p></div></main>';
         page_foot();
         exit;
     }
@@ -830,14 +640,14 @@ elseif (preg_match('#^/s/([a-f0-9]{16,64})$#', $path, $m)) {
     echo '</div></div>';
 
     echo '<div class="substats">';
-    echo '<div><span>已用流量</span><b>' . gb_html($used) . '</b></div>';
-    echo '<div><span>剩余流量</span><b>' . ($quota > 0 ? gb_html($left) : '不限量') . '</b></div>';
+    echo '<div><span>已用流量</span><b>' . e(number_format($used, 2)) . '<em>GB</em></b></div>';
+    echo '<div><span>剩余流量</span><b>' . ($quota > 0 ? e(number_format($left, 2)) . '<em>GB</em>' : '不限量') . '</b></div>';
     echo '<div><span>到期时间</span><b class="sm">' . e(expire_label($expireTs, (int)$order['days'])) . '</b></div>';
     echo '<div><span>剩余天数</span><b>' . (is_no_expire((int)$order['days']) ? '不限时' : ($daysLeft >= 0 ? $daysLeft . '<em>天</em>' : '—')) . '</b></div>';
     echo '</div>';
 
     echo '<div class="progress big"><i class="' . $barCls . '" style="width:' . pct_width($pct) . '"></i></div>';
-    echo '<div class="muted small" style="margin-top:8px">' . ($quota > 0 ? '已用 ' . e(gb_text($used)) . ' / ' . e(gb_text($quota)) . '（' . pct_text($pct) . '）' : '已用 ' . e(gb_text($used)) . '（不限量）');
+    echo '<div class="muted small" style="margin-top:8px">' . ($quota > 0 ? '已用 ' . e(number_format($used, 2)) . ' / ' . e(number_format($quota, 0)) . ' GB（' . pct_text($pct) . '）' : '已用 ' . e(number_format($used, 2)) . ' GB（不限量）');
     if ($nodeCount > 0) echo ' · ' . $nodeCount . ' 条节点' . ($regions ? ' · ' . e(implode(' / ', array_keys($regions))) : '');
     echo '</div>';
     echo '</div>';
@@ -848,7 +658,6 @@ elseif (preg_match('#^/s/([a-f0-9]{16,64})$#', $path, $m)) {
     echo '<div class="qrbox"><div id="qr"></div></div>';
     echo '<div class="copybox"><input id="suburl" readonly value="' . e($rawUrl) . '"><button class="btn sm" type="button" onclick="copySub(this)">复制</button></div>';
     echo '<p class="muted small">客户端里选择「订阅 / Subscription」→ 粘贴链接 → 更新即可。流量与到期时间会自动显示。</p>';
-    echo '<div class="tutcta"><a class="btn ghost sm" href="/tutorial">第一次用？查看使用教程 →</a></div>';
     echo '</div>';
 
     echo '<script src="/assets/qrcode.min.js"></script>';
@@ -879,7 +688,7 @@ elseif ($path === '/return') {
             }
         }
     }
-    redirect($no !== '' ? '/order/' . $no : '/account');
+    redirect($no !== '' ? '/order/' . $no : '/query');
 }
 
 elseif (preg_match('#^/order/([A-Za-z0-9]+)$#', $path, $m)) {
@@ -959,13 +768,13 @@ elseif (preg_match('#^/order/([A-Za-z0-9]+)$#', $path, $m)) {
             echo '<span class="pill ' . $stCls . ' subpill">' . e($stTxt) . '</span></div>';
 
             echo '<div class="substats">';
-            echo '<div><span>已用流量</span><b>' . gb_html($used) . '</b></div>';
-            echo '<div><span>剩余流量</span><b>' . ($quota > 0 ? gb_html($left) : '不限量') . '</b></div>';
+            echo '<div><span>已用流量</span><b>' . e(number_format($used, 2)) . '<em>GB</em></b></div>';
+            echo '<div><span>剩余流量</span><b>' . ($quota > 0 ? e(number_format($left, 2)) . '<em>GB</em>' : '不限量') . '</b></div>';
             echo '<div><span>到期时间</span><b class="sm">' . e(expire_label($expireTs, (int)$o['days'])) . '</b></div>';
             echo '<div><span>剩余天数</span><b>' . (is_no_expire((int)$o['days']) ? '不限时' : ($daysLeft >= 0 ? $daysLeft . '<em>天</em>' : '—')) . '</b></div>';
             echo '</div>';
             echo '<div class="progress big"><i class="' . $bar . '" style="width:' . pct_width($pct) . '"></i></div>';
-            echo '<div class="muted small" style="margin-top:8px">' . ($quota > 0 ? '共 ' . e(gb_text($quota)) . '，已用 ' . pct_text($pct) : '不限量，已用 ' . e(gb_text($used))) . ' · ' . $nodeCnt . ' 条节点'
+            echo '<div class="muted small" style="margin-top:8px">' . ($quota > 0 ? '共 ' . e(number_format($quota, 0)) . ' GB，已用 ' . pct_text($pct) : '不限量，已用 ' . e(number_format($used, 2)) . ' GB') . ' · ' . $nodeCnt . ' 条节点'
                . ($regions ? ' · ' . e(implode(' / ', array_keys($regions))) : '') . '</div>';
 
             echo '<h3 style="margin-top:24px">扫码导入</h3>';
@@ -973,7 +782,6 @@ elseif (preg_match('#^/order/([A-Za-z0-9]+)$#', $path, $m)) {
             echo '<div class="copybox"><input id="suburl" readonly value="' . e($rawUrl) . '">';
             echo '<button class="btn sm" type="button" onclick="copySub(this)">复制</button></div>';
             echo '<p class="muted small">客户端选「订阅 / Subscription」→ 粘贴链接即可。同邮箱续费会自动叠加，不会新建账号。用量每 5 分钟同步一次。</p>';
-            echo '<div class="tutcta"><a class="btn ghost sm" href="/tutorial">第一次用？查看使用教程 →</a></div>';
 
             if ($isMerged && $accs) {
                 echo '<details class="muted small" style="margin-top:10px"><summary>查看各地区独立链接</summary>';
@@ -995,696 +803,71 @@ elseif (preg_match('#^/order/([A-Za-z0-9]+)$#', $path, $m)) {
     });
 }
 
-elseif ($path === '/register') {
-    if (user_current()) redirect('/account');
-    $err = '';
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        csrf_check();
-        $r = user_register((string)($_POST['email'] ?? ''), (string)($_POST['password'] ?? ''), (string)($_POST['ref'] ?? $_GET['ref'] ?? ''));
-        if ($r['ok']) { flash('注册成功，已自动登录'); redirect('/account'); }
-        $err = $r['msg'];
-    }
-    page('注册', function () use ($err) {
-        echo '<div class="panel narrow"><h2>注册账号</h2><p class="muted">用购买时的邮箱注册，登录后可直接看到已有订阅和订单。</p>';
-        if ($err !== '') echo '<div class="alert err">' . e($err) . '</div>';
-        echo '<form method="post" action="/register">' . csrf_field();
-        if ((string)($_GET['ref'] ?? '') !== '') echo '<input type="hidden" name="ref" value="' . e((string)$_GET['ref']) . '">';
-        echo '<label>邮箱<input type="email" name="email" required value="' . e((string)($_POST['email'] ?? '')) . '"></label>';
-        echo '<label>密码（至少 6 位）<input type="password" name="password" required minlength="6"></label>';
-        echo '<button class="btn wide" type="submit">注册并登录</button>';
-        echo '<p class="muted small center" style="margin-top:10px">已有账号？<a href="/login">去登录</a></p></form></div>';
-    });
-}
-
-elseif ($path === '/login') {
-    if (user_current()) redirect('/account');
-    $err = '';
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        csrf_check();
-        $r = user_login((string)($_POST['email'] ?? ''), (string)($_POST['password'] ?? ''));
-        if ($r['ok']) {
-            flash('登录成功');
-            $nx = (string)($_POST['next'] ?? '');
-            redirect(($nx !== '' && $nx[0] === '/' && !str_starts_with($nx, '//')) ? $nx : '/account');
-        }
-        $err = $r['msg'];
-    }
-    page('登录', function () use ($err) {
-        echo '<div class="panel narrow"><h2>登录</h2><p class="muted">登录后查看订阅、订单和工单。</p>';
-        if ($err !== '') echo '<div class="alert err">' . e($err) . '</div>';
-        echo '<form method="post" action="/login">' . csrf_field();
-        if ((string)($_GET['next'] ?? '') !== '') echo '<input type="hidden" name="next" value="' . e((string)$_GET['next']) . '">';
-        echo '<label>邮箱<input type="email" name="email" required value="' . e((string)($_POST['email'] ?? '')) . '"></label>';
-        echo '<label>密码<input type="password" name="password" required></label>';
-        echo '<button class="btn wide" type="submit">登录</button>';
-        echo '<p class="muted small center" style="margin-top:10px">没有账号？<a href="/register">注册</a></p></form></div>';
-    });
-}
-
-elseif ($path === '/logout') {
-    unset($_SESSION['uid']);
-    flash('已退出登录');
-    redirect('/');
-}
-
-elseif ($path === '/recharge') {
-    $u = user_current();
-    if (!$u) redirect('/login');
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        csrf_check();
-        $amt = round((float)($_POST['amount'] ?? 0), 2);
-        if ($amt < 1 || $amt > 10000) { flash('充值金额需在 1 - 10000 元之间', 'err'); redirect('/recharge'); }
-        $no = order_no();
-        db()->prepare("INSERT INTO orders (order_no,plan_id,plan_name,days,traffic_gb,amount,email,contact,status,created_at,server_id,region,note,type,period) VALUES (?,0,?,0,0,?,?,?,'pending',?,0,'','余额充值','recharge','')")
-            ->execute([$no, '余额充值', $amt, (string)$u['email'], '', now()]);
-        redirect('/pay/' . $no);
-    }
-    page('余额充值', function () use ($u) {
-        echo '<div class="panel narrow"><h2>余额充值</h2>';
-        echo '<p class="muted">当前余额 <b class="price-sm">¥' . e(money((float)$u['balance'])) . '</b></p>';
-        echo '<form method="post" action="/recharge">' . csrf_field();
-        echo '<label>充值金额（元）<input type="number" step="0.01" min="1" max="10000" name="amount" required placeholder="如 50"></label>';
-        echo '<div class="actions" style="margin:6px 0 10px">';
-        foreach ([20, 50, 100, 200] as $x) echo '<button class="btn xs ghost" type="button" onclick="document.querySelector(\'input[name=amount]\').value=' . $x . '">' . $x . ' 元</button>';
-        echo '</div>';
-        echo '<button class="btn wide" type="submit">去支付</button>';
-        echo '<p class="muted small" style="margin-top:10px">充值成功后余额立即到账，可在下单时直接抵扣，也可用于续费。</p></form></div>';
-    });
-}
-
-elseif ($path === '/account') {
-    $u = user_current();
-    if (!$u) redirect('/login');
-    $email = strtolower((string)$u['email']);
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        csrf_check();
-        $old = (string)($_POST['old'] ?? '');
-        $new = (string)($_POST['new'] ?? '');
-        if (!password_verify($old, (string)$u['password'])) { flash('原密码不正确', 'err'); }
-        elseif (strlen($new) < 6) { flash('新密码至少 6 位', 'err'); }
-        else {
-            db()->prepare("UPDATE users SET password=? WHERE id=?")->execute([password_hash($new, PASSWORD_DEFAULT), (int)$u['id']]);
-            flash('密码已修改');
-        }
-        redirect('/account?tab=settings');
-    }
-    $st = db()->prepare("SELECT * FROM subs WHERE LOWER(email)=? ORDER BY id DESC");
-    $st->execute([$email]);
-    $subs = $st->fetchAll();
-    $st = db()->prepare("SELECT * FROM orders WHERE LOWER(email)=? ORDER BY id DESC LIMIT 100");
-    $st->execute([$email]);
-    $orders = $st->fetchAll();
-    // 单地区账号：同一 uuid 的多次购买（续费）合并成一条
-    $sg = [];
-    foreach ($orders as $o) {
-        if ((string)$o['status'] !== 'provisioned' || (string)($o['note'] ?? '') !== 'single') continue;
-        $uuid = trim((string)($o['uuid'] ?? ''));
-        if ($uuid === '') continue;
-        $exp = trim((string)($o['expire_at'] ?? ''));
-        if ($exp === '') {
-            $base = strtotime((string)($o['paid_at'] ?: $o['created_at'])) ?: time();
-            $exp = date('Y-m-d H:i:s', $base + ((int)$o['days']) * 86400);
-        }
-        if (!isset($sg[$uuid])) $sg[$uuid] = ['quota' => 0.0, 'used' => 0.0, 'exp' => '', 'rows' => [], 'plans' => [], 'region' => ''];
-        $sg[$uuid]['quota'] += (float)$o['traffic_gb'];
-        $sg[$uuid]['used']   = max($sg[$uuid]['used'], (float)$o['used_gb']);
-        $sg[$uuid]['rows'][] = $o;
-        $sg[$uuid]['plans'][] = (string)$o['plan_name'];
-        if ((string)($o['region'] ?? '') !== '') $sg[$uuid]['region'] = (string)$o['region'];
-        if ($exp > $sg[$uuid]['exp']) $sg[$uuid]['exp'] = $exp;
-    }
-    $st = db()->prepare("SELECT COUNT(*) FROM tickets WHERE LOWER(email)=? AND status<>'closed'");
-    $st->execute([$email]);
-    $ticketCount = (int)$st->fetchColumn();
-    $st = db()->prepare("SELECT * FROM commissions WHERE user_id=? ORDER BY id DESC LIMIT 20");
-    $st->execute([(int)$u['id']]);
-    $comm = $st->fetchAll();
-    $st = db()->prepare("SELECT COUNT(*) FROM users WHERE invited_by=?");
-    $st->execute([(int)$u['id']]);
-    $inviteCount = (int)$st->fetchColumn();
-    $inviteRate = (float)(setting('invite_rate', '10') ?: 10);
-    $inviteLink = rtrim(site_base(), '/') . '/register?ref=' . rawurlencode((string)$u['invite_code']);
-    $tab = (string)($_GET['tab'] ?? 'subs');
-    if (!in_array($tab, ['subs', 'orders', 'invite', 'settings'], true)) $tab = 'subs';
-
-    page('用户中心', function () use ($u, $subs, $sg, $orders, $ticketCount, $comm, $inviteCount, $inviteRate, $inviteLink, $tab) {
-        $totalQ = 0.0; $totalU = 0.0;
-        foreach ($subs as $sb) { $totalQ += (float)$sb['quota_gb']; $totalU += (float)$sb['used_gb']; }
-        foreach ($sg as $g) { $totalQ += $g['quota']; $totalU += $g['used']; }
-        // 头部
-        echo '<div class="panel"><div class="actions" style="justify-content:space-between;align-items:center;flex-wrap:wrap">';
-        echo '<div><h2 style="margin:0">' . e((string)$u['email']) . '</h2><p class="muted small" style="margin:4px 0 0">注册于 ' . e((string)$u['created_at']) . '</p></div>';
-        echo '<div class="actions" style="margin:0"><a class="btn ghost sm" href="/ticket">工单' . ($ticketCount > 0 ? '（' . $ticketCount . '）' : '') . '</a></div></div>';
-        echo '<div class="statgrid">';
-        foreach ([['订阅', (count($subs) + count($sg)) . ' 个'], ['总流量', gb_text($totalQ)], ['已用', gb_text($totalU)], ['余额', '¥' . money((float)$u['balance'])]] as $c) {
-            echo '<div class="statcell"><div class="muted small">' . $c[0] . '</div><div class="statnum">' . e($c[1]) . '</div></div>';
-        }
-        echo '</div></div>';
-
-        // 标签
-        echo '<div class="tabs">';
-        foreach ([['subs', '我的订阅'], ['orders', '我的订单'], ['invite', '余额与邀请'], ['settings', '账号设置']] as $t) {
-            echo '<a href="/account?tab=' . $t[0] . '" class="' . ($tab === $t[0] ? 'on' : '') . '">' . $t[1] . '</a>';
-        }
-        echo '</div>';
-
-        if ($tab === 'subs') {
-            echo '<div class="panel">';
-            if (!$subs && !$sg) {
-                echo '<p class="muted">还没有订阅。<a href="/">去看看套餐</a></p>';
-            }
-            foreach ($subs as $sb) {
-                $q = (float)$sb['quota_gb']; $used = (float)$sb['used_gb'];
-                $pct = $q > 0 ? $used / $q * 100 : 0;
-                $st2 = db()->prepare("SELECT plan_name, plan_id, period FROM orders WHERE sub_id=? ORDER BY id DESC LIMIT 1");
-                $st2->execute([(int)$sb['id']]);
-                $po   = $st2->fetch() ?: [];
-                $pname = (string)($po['plan_name'] ?? '');
-                $expTs = strtotime((string)$sb['expire_at']) ?: 0;
-                $expired = $expTs > 0 && $expTs < time();
-                echo '<div class="subcard">';
-                echo '<div class="actions" style="justify-content:space-between;align-items:center">';
-                echo '<b>' . e($pname !== '' ? $pname : '订阅') . '</b>';
-                echo '<div class="actions" style="margin:0;gap:6px">';
-                if ((int)($po['plan_id'] ?? 0) > 0) echo '<a class="btn xs ghost" href="/buy?plan=' . (int)$po['plan_id'] . '&period=' . urlencode((string)($po['period'] ?? '')) . '">续费</a>';
-                echo '<a class="btn xs" href="/s/' . e((string)$sb['token']) . '">查看订阅</a></div></div>';
-                echo '<div class="progress" style="margin:10px 0 6px"><i class="' . ($pct >= 95 ? 'bad' : ($pct >= 75 ? 'warn' : 'ok')) . '" style="width:' . pct_width($pct) . '"></i></div>';
-                echo '<div class="muted small">' . e(gb_text($used)) . ' / ' . e(gb_text($q)) . ' · ' . ($expired ? '<span style="color:#ef4444">已到期</span>' : '到期 ' . e((string)$sb['expire_at'])) . '</div></div>';
-            }
-            foreach ($sg as $g) {
-                $q = $g['quota']; $used = $g['used'];
-                $pct = $q > 0 ? $used / $q * 100 : 0;
-                $expTs = strtotime((string)$g['exp']) ?: 0;
-                $expired = $expTs > 0 && $expTs < time();
-                $plans = array_values(array_unique(array_filter($g['plans'])));
-                $title = $plans ? implode('、', $plans) : '单地区套餐';
-                echo '<div class="subcard">';
-                echo '<div class="actions" style="justify-content:space-between;align-items:center">';
-                echo '<b>' . e($title) . '</b>';
-                echo '<div class="actions" style="margin:0;gap:6px">';
-                if ((int)($g['rows'][0]['plan_id'] ?? 0) > 0) echo '<a class="btn xs ghost" href="/buy?plan=' . (int)$g['rows'][0]['plan_id'] . '&period=' . urlencode((string)($g['rows'][0]['period'] ?? '')) . '">续费</a>';
-                echo '<a class="btn xs" href="/order/' . e((string)$g['rows'][0]['order_no']) . '">查看订阅</a></div></div>';
-                echo '<div class="progress" style="margin:10px 0 6px"><i class="' . ($pct >= 95 ? 'bad' : ($pct >= 75 ? 'warn' : 'ok')) . '" style="width:' . pct_width($pct) . '"></i></div>';
-                echo '<div class="muted small">' . e(gb_text($used)) . ' / ' . e(gb_text($q)) . ' · ' . ($expired ? '<span style="color:#ef4444">已到期</span>' : '到期 ' . e((string)$g['exp'])) . ($g['region'] !== '' ? ' · ' . e($g['region']) : '') . '</div></div>';
-            }
-            echo '</div>';
-        }
-
-        if ($tab === 'orders') {
-            echo '<div class="panel">';
-            if (!$orders) { echo '<p class="muted">还没有订单。<a href="/">去购买</a></p>'; }
-            else {
-                echo '<table class="table"><tr><th>订单号</th><th>套餐</th><th>金额</th><th>状态</th><th>时间</th><th></th></tr>';
-                foreach ($orders as $o) {
-                    $lab = ['pending' => '待支付', 'paid' => '已支付', 'provisioned' => '已开通', 'expired' => '已失效', 'failed' => '失败', 'cancelled' => '已取消'][$o['status']] ?? $o['status'];
-                    $isRecharge = (string)($o['type'] ?? '') === 'recharge';
-                    echo '<tr><td class="small" data-label="订单号">' . e((string)$o['order_no']) . '</td>';
-                    echo '<td data-label="套餐">' . e((string)$o['plan_name']) . '</td><td data-label="金额">¥' . e(money((float)$o['amount'])) . '</td>';
-                    echo '<td data-label="状态">' . e($lab) . '</td><td class="small muted" data-label="时间">' . e((string)$o['created_at']) . '</td>';
-                    echo '<td data-label="操作">';
-                    if ($o['status'] === 'pending' && !$isRecharge) echo '<a class="btn xs" href="/pay/' . e((string)$o['order_no']) . '">去支付</a>';
-                    elseif ($o['status'] === 'pending' && $isRecharge) echo '<a class="btn xs" href="/pay/' . e((string)$o['order_no']) . '">去支付</a>';
-                    elseif ($o['status'] === 'provisioned' && !$isRecharge) echo '<a class="btn xs ghost" href="/order/' . e((string)$o['order_no']) . '">详情</a>';
-                    echo '</td></tr>';
-                }
-                echo '</table>';
-            }
-            echo '</div>';
-        }
-
-        if ($tab === 'invite') {
-            echo '<div class="panel"><div class="actions" style="justify-content:space-between;align-items:center">';
-            echo '<div><div class="muted small">账户余额</div><div style="font-size:28px;font-weight:800">¥' . e(money((float)$u['balance'])) . '</div></div>';
-            echo '<a class="btn" href="/recharge">充值</a></div>';
-            echo '<p class="muted small" style="margin:16px 0 4px">邀请链接 · 好友通过它注册并下单，你获得 ' . e(rtrim(rtrim(number_format($inviteRate, 2, '.', ''), '0'), '.')) . '% 返利（已邀请 ' . $inviteCount . ' 人）</p>';
-            echo '<div class="copybox"><input id="invlink" readonly value="' . e($inviteLink) . '"><button class="btn sm" type="button" onclick="var i=document.getElementById(\'invlink\');i.select();try{navigator.clipboard.writeText(i.value);this.innerText=\'已复制\';}catch(e){document.execCommand(\'copy\');}">复制</button></div>';
-            echo '</div>';
-            echo '<div class="panel"><h3 style="margin-top:0">返利记录</h3>';
-            if (!$comm) echo '<p class="muted small">还没有返利，邀请好友下单后自动到账。</p>';
-            else {
-                echo '<table class="table"><tr><th>时间</th><th>来自</th><th>订单号</th><th>比例</th><th>返利</th></tr>';
-                foreach ($comm as $c) {
-                    echo '<tr><td class="small muted" data-label="时间">' . e((string)$c['created_at']) . '</td><td class="small" data-label="来自">' . e((string)$c['from_email']) . '</td>';
-                    echo '<td class="small" data-label="订单号">' . e((string)$c['order_no']) . '</td><td class="small" data-label="比例">' . e((string)$c['rate']) . '%</td>';
-                    echo '<td data-label="返利"><b>+¥' . e(money((float)$c['amount'])) . '</b></td></tr>';
-                }
-                echo '</table>';
-            }
-            echo '</div>';
-        }
-
-        if ($tab === 'settings') {
-            echo '<div class="panel"><h3 style="margin-top:0">修改密码</h3><form method="post" action="/account">' . csrf_field();
-            echo '<div class="row2"><label>原密码<input type="password" name="old" required></label><label>新密码（至少 6 位）<input type="password" name="new" required minlength="6"></label></div>';
-            echo '<button class="btn" type="submit">保存新密码</button></form></div>';
-            echo '<div class="panel" style="margin-top:14px"><a class="btn ghost" href="/logout">退出登录</a></div>';
-        }
-    });
-}
-
-elseif ($path === '/kb') {
-    $arts = db()->query("SELECT a.*, c.name AS cat FROM kb_articles a LEFT JOIN kb_cats c ON c.id=a.cat_id WHERE a.enabled=1 ORDER BY c.sort, a.sort, a.id DESC")->fetchAll();
-    page('帮助中心', function () use ($arts) {
-        echo '<div class="panel"><h2 style="margin-top:0">帮助中心</h2><p class="muted">使用教程、常见问题、配置指南。找不到答案可以 <a href="/ticket">提交工单</a>。</p>';
-        if (!$arts) echo '<p class="muted">内容整理中…</p>';
-        $lastCat = null;
-        foreach ($arts as $a) {
-            $cat = (string)($a['cat'] ?? '') ?: '常见问题';
-            if ($cat !== $lastCat) {
-                if ($lastCat !== null) echo '</div>';
-                echo '<h3 style="margin:20px 0 8px">' . e($cat) . '</h3><div>';
-                $lastCat = $cat;
-            }
-            echo '<a href="/kb/' . (int)$a['id'] . '" style="display:block;padding:11px 12px;border-radius:10px;background:rgba(255,255,255,.04);margin-bottom:8px;text-decoration:none">';
-            echo '<b>' . e((string)$a['title']) . '</b><span class="muted small" style="float:right">' . (int)$a['views'] . ' 次阅读</span></a>';
-        }
-        if ($lastCat !== null) echo '</div>';
-        echo '</div>';
-    });
-}
-
-elseif (preg_match('#^/kb/(\d+)$#', $path, $m)) {
-    $st = db()->prepare("SELECT * FROM kb_articles WHERE id=? AND enabled=1");
-    $st->execute([(int)$m[1]]);
-    $a = $st->fetch();
-    if (!$a) { http_response_code(404); exit('文章不存在'); }
-    db()->prepare("UPDATE kb_articles SET views=views+1 WHERE id=?")->execute([(int)$a['id']]);
-    page((string)$a['title'], function () use ($a) {
-        echo '<div class="panel narrow"><p class="muted small"><a href="/kb">← 帮助中心</a></p>';
-        echo '<h1 style="margin:6px 0 14px;font-size:24px">' . e((string)$a['title']) . '</h1>';
-        echo '<div style="line-height:1.9">' . nl2br(e((string)$a['content'])) . '</div>';
-        echo '<p class="muted small" style="margin-top:24px">还有问题？<a href="/ticket">提交工单</a></p></div>';
-    });
-}
-
 elseif ($path === '/query') {
-    redirect(user_current() ? '/account' : '/login');
-}
+    expire_stale_orders();
+    $email = strtolower(trim((string)($_GET['email'] ?? '')));
+    $rows = [];
+    if ($email !== '') {
+        $st = db()->prepare("SELECT * FROM orders WHERE LOWER(email)=? AND status<>'expired' ORDER BY id DESC LIMIT 50");
+        $st->execute([$email]);
+        $rows = $st->fetchAll();
+    }
+    $paidRows = [];
+    $unpaidRows = [];
+    foreach ($rows as $r) {
+        if (in_array($r['status'], ['paid', 'provisioned'], true)) $paidRows[] = $r;
+        else $unpaidRows[] = $r;
+    }
+    page('我的订阅', function () use ($email, $rows, $paidRows, $unpaidRows) {
+        echo '<div class="panel narrow"><h2>查询我的订阅</h2>';
+        echo '<form method="get" action="/query"><label>购买时填写的邮箱<input type="email" name="email" required value="' . e($email) . '"></label>';
+        echo '<button class="btn" type="submit">查询</button></form>';
 
-elseif ($path === '/ticket') {
-    $tu = user_current();
-    if (!$tu) { flash('请先登录查看工单', 'err'); redirect('/login?next=/ticket'); }
-    $email = strtolower((string)$tu['email']);
-    $st = db()->prepare("SELECT * FROM tickets WHERE LOWER(email)=? ORDER BY updated_at DESC LIMIT 50");
-    $st->execute([$email]);
-    $rows = $st->fetchAll();
-    page('工单', function () use ($rows, $email) {
-        echo '<div class="panel narrow"><h2>我的工单</h2>';
-        echo '<p class="muted">当前账号 ' . e($email) . '</p>';
-        echo '<div style="margin:14px 0"><a class="btn" href="/ticket/new">＋ 提交新工单</a></div>';
-        if (true) {
-            echo '<div style="margin-top:20px">';
-            if (!$rows) echo '<div class="alert warn">这个邮箱还没有工单</div>';
-            foreach ($rows as $t) {
-                $st = ['open' => ['待处理', 'warn'], 'replied' => ['已回复', 'ok'], 'closed' => ['已关闭', '']][$t['status']] ?? [$t['status'], ''];
-                echo '<a class="tkrow" href="/ticket/' . e((string)$t['ticket_no']) . '">';
-                echo '<div><b>' . e((string)$t['subject']) . '</b><div class="muted small">' . e((string)$t['ticket_no']) . ' · ' . e((string)$t['updated_at']) . '</div></div>';
-                echo '<span class="pill ' . $st[1] . '">' . $st[0] . '</span></a>';
+        $render = function (array $list) {
+            $map = [
+                'provisioned' => ['已开通', 'ok'],
+                'paid'        => ['已付款', 'ok'],
+                'pending'     => ['待付款', 'warn'],
+                'failed'      => ['支付失败', 'bad'],
+                'refunded'    => ['已退款', 'bad'],
+            ];
+            foreach ($list as $r) {
+                $st = (string)$r['status'];
+                [$stTxt, $stCls] = $map[$st] ?? [$st, ''];
+                echo '<div class="orderitem"><div><b>' . e($r['plan_name']) . '</b> <span class="pill ' . $stCls . '">' . e($stTxt) . '</span>';
+                echo ' · ¥' . e(money((float)$r['amount']));
+                if (!empty($r['region'])) echo ' · 🌍 ' . e($r['region']);
+                echo '<div class="muted small">' . e($r['created_at']) . ' · ' . e($r['order_no']);
+                if ($st === 'pending') {
+                    $ts = (strtotime((string)$r['created_at']) ?: time()) + ORDER_TTL;
+                    echo ' · <span class="cdwrap">剩余 <span class="cd" data-ts="' . (int)$ts . '">--</span></span>';
+                }
+                echo '</div></div>';
+                echo '<div style="display:flex;gap:6px;flex-wrap:wrap">';
+                if ($st === 'pending') echo '<a class="btn sm" href="/pay/' . e($r['order_no']) . '">去支付</a>';
+                echo '<a class="btn sm' . ($st === 'pending' ? ' ghost' : '') . '" href="/order/' . e($r['order_no']) . '">查看</a>';
+                if (is_admin() && $st === 'provisioned') {
+                    $eh = (int)($r['sub_id'] ?? 0) > 0 ? '/admin/subs/' . (int)$r['sub_id'] . '/edit' : '/admin/orders/' . e((string)$r['order_no']) . '/edit';
+                    echo '<a class="btn sm ghost" href="' . $eh . '">编辑</a>';
+                }
+                echo '</div></div>';
             }
-            echo '</div>';
+        };
+
+        if ($paidRows) {
+            echo '<h3 class="qvtitle">已付款</h3>';
+            $render($paidRows);
         }
+        if ($unpaidRows) {
+            echo '<h3 class="qvtitle">未付款</h3>';
+            $render($unpaidRows);
+        }
+        if ($email !== '' && !$rows) echo '<p class="muted">没有找到该邮箱的订单。</p>';
         echo '</div>';
     });
 }
 
-elseif ($path === '/ticket/new') {
-    $tu2 = user_current();
-    if (!$tu2) { flash('请先登录再提交工单', 'err'); redirect('/login?next=/ticket/new'); }
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        csrf_check();
-        $email = strtolower((string)$tu2['email']);
-        $subject = trim((string)($_POST['subject'] ?? ''));
-        $content = trim((string)($_POST['content'] ?? ''));
-        $cat = trim((string)($_POST['category'] ?? '其他'));
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { flash('邮箱格式不正确', 'err'); redirect('/ticket/new'); }
-        if ($subject === '' || mb_strlen($subject) > 100) { flash('标题不能为空且不超过 100 字', 'err'); redirect('/ticket/new'); }
-        if ($content === '') { flash('请填写问题描述', 'err'); redirect('/ticket/new'); }
-        $no = ticket_no();
-        db()->prepare("INSERT INTO tickets (ticket_no,email,subject,category,status,created_at,updated_at) VALUES (?,?,?,?,'open',?,?)")
-            ->execute([$no, $email, $subject, $cat, now(), now()]);
-        $tid = (int)db()->lastInsertId();
-        db()->prepare("INSERT INTO ticket_msgs (ticket_id,sender,content,created_at) VALUES (?,'user',?,?)")
-            ->execute([$tid, $content, now()]);
-        flash('工单已提交，我们会尽快回复');
-        redirect('/ticket/' . $no);
-    }
-    page('提交工单', function () use ($tu2) {
-        echo '<div class="panel narrow"><h2>提交工单</h2>';
-        echo '<form method="post" action="/ticket/new">' . csrf_field();
-        echo '<div class="kv"><span>提交账号</span><b>' . e((string)$tu2['email']) . '</b></div>';
-        echo '<label>问题类型<select name="category"><option>使用问题</option><option>支付问题</option><option>账号问题</option><option>其他</option></select></label>';
-        echo '<label>标题<input type="text" name="subject" required maxlength="100" placeholder="一句话描述你的问题"></label>';
-        echo '<label>详细描述<textarea name="content" rows="7" required placeholder="请写清楚遇到的情况、订单号、截图链接等"></textarea></label>';
-        echo '<button class="btn wide" type="submit">提交工单</button>';
-        echo '<p class="muted small center" style="margin-top:10px"><a href="/ticket">返回我的工单</a></p>';
-        echo '</form></div>';
-    });
-}
-
-elseif (preg_match('#^/ticket/(T[0-9A-Z]+)$#', $path, $m)) {
-    $st = db()->prepare("SELECT * FROM tickets WHERE ticket_no=?");
-    $st->execute([$m[1]]);
-    $tk = $st->fetch();
-    if (!$tk) { http_response_code(404); exit('工单不存在'); }
-    $tku = user_current();
-    if (!$tku) { flash('请先登录', 'err'); redirect('/login?next=/ticket/' . e((string)$tk['ticket_no'])); }
-    if (strtolower((string)$tk['email']) !== strtolower((string)$tku['email'])) { http_response_code(403); exit('无权查看该工单'); }
-
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        csrf_check();
-        $action = (string)($_POST['action'] ?? 'reply');
-        if ($action === 'close') {
-            db()->prepare("UPDATE tickets SET status='closed', updated_at=? WHERE id=?")->execute([now(), (int)$tk['id']]);
-            flash('工单已关闭');
-        } else {
-            $content = trim((string)($_POST['content'] ?? ''));
-            if ($content === '') { flash('回复内容不能为空', 'err'); }
-            else {
-                db()->prepare("INSERT INTO ticket_msgs (ticket_id,sender,content,created_at) VALUES (?,'user',?,?)")
-                    ->execute([(int)$tk['id'], $content, now()]);
-                db()->prepare("UPDATE tickets SET status='open', updated_at=? WHERE id=?")->execute([now(), (int)$tk['id']]);
-                flash('已回复');
-            }
-        }
-        redirect('/ticket/' . $tk['ticket_no']);
-    }
-
-    $msgs = db()->prepare("SELECT * FROM ticket_msgs WHERE ticket_id=? ORDER BY id");
-    $msgs->execute([(int)$tk['id']]);
-    $msgs = $msgs->fetchAll();
-    page('工单 ' . $tk['ticket_no'], function () use ($tk, $msgs) {
-        echo '<div class="panel"><h2>' . e((string)$tk['subject']) . '</h2>';
-        echo '<p class="muted small">' . e((string)$tk['ticket_no']) . ' · ' . e((string)$tk['category']) . ' · ' . e((string)$tk['updated_at']) . '</p>';
-        foreach ($msgs as $msg) {
-            $admin = $msg['sender'] === 'admin';
-            echo '<div class="tkmsg' . ($admin ? ' admin' : '') . '"><div class="tkmeta">' . ($admin ? '客服' : '我') . ' · ' . e((string)$msg['created_at']) . '</div>';
-            echo nl2br(e((string)$msg['content'])) . '</div>';
-        }
-        if ($tk['status'] === 'closed') {
-            echo '<div class="alert warn">这个工单已关闭，如需继续请提交新工单。</div>';
-            echo '<p><a class="btn ghost" href="/ticket/new">提交新工单</a></p>';
-            return;
-        }
-        echo '<form method="post" action="/ticket/' . e((string)$tk['ticket_no']) . '">' . csrf_field();
-        echo '<label>回复内容<textarea name="content" rows="5" required></textarea></label>';
-        echo '<div style="display:flex;gap:10px"><button class="btn" type="submit">回复</button>';
-        echo '<button class="btn ghost" type="submit" name="action" value="close" onclick="return confirm(\'确定关闭这个工单？\')">关闭工单</button></div>';
-        echo '</form></div>';
-    });
-}
-
-elseif ($path === '/admin/tickets') {
-    require_admin();
-    $status = (string)($_GET['status'] ?? '');
-    if ($status !== '') {
-        $st = db()->prepare("SELECT * FROM tickets WHERE status=? ORDER BY updated_at DESC LIMIT 200");
-        $st->execute([$status]);
-    } else {
-        $st = db()->query("SELECT * FROM tickets ORDER BY updated_at DESC LIMIT 200");
-    }
-    $rows = $st->fetchAll();
-    page('工单管理', function () use ($rows, $status) {
-        echo '<div class="pagehead"><h2 style="margin:0">工单</h2></div>';
-        echo '<div class="filterbar">';
-        foreach (['' => '全部', 'open' => '待处理', 'replied' => '已回复', 'closed' => '已关闭'] as $k => $lab) {
-            echo '<a class="btn xs ' . ($status === $k ? '' : 'ghost') . '" href="/admin/tickets' . ($k !== '' ? '?status=' . $k : '') . '">' . $lab . '</a>';
-        }
-        echo '</div>';
-        echo '<div class="panel"><table class="table"><tr><th>工单号</th><th>邮箱</th><th>标题</th><th>状态</th><th>更新时间</th><th></th></tr>';
-        foreach ($rows as $t) {
-            $lab = ['open' => '待处理', 'replied' => '已回复', 'closed' => '已关闭'][$t['status']] ?? $t['status'];
-            echo '<tr><td class="small">' . e((string)$t['ticket_no']) . '</td><td class="small">' . e((string)$t['email']) . '</td>';
-            echo '<td>' . e((string)$t['subject']) . '</td><td>' . e($lab) . '</td>';
-            echo '<td class="small muted">' . e((string)$t['updated_at']) . '</td>';
-            echo '<td><a class="btn xs" href="/admin/tickets/' . (int)$t['id'] . '">处理</a></td></tr>';
-        }
-        if (!$rows) echo '<tr><td colspan="6" class="center muted" style="padding:26px">暂无工单</td></tr>';
-        echo '</table></div>';
-    });
-}
-
-elseif (preg_match('#^/admin/tickets/(\d+)$#', $path, $m)) {
-    require_admin();
-    $id = (int)$m[1];
-    $st = db()->prepare("SELECT * FROM tickets WHERE id=?");
-    $st->execute([$id]);
-    $tk = $st->fetch();
-    if (!$tk) { flash('工单不存在', 'err'); redirect('/admin/tickets'); }
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        csrf_check();
-        $action = (string)($_POST['action'] ?? 'reply');
-        if ($action === 'close') {
-            db()->prepare("UPDATE tickets SET status='closed', updated_at=? WHERE id=?")->execute([now(), $id]);
-            flash('已关闭');
-        } else {
-            $content = trim((string)($_POST['content'] ?? ''));
-            if ($content !== '') {
-                db()->prepare("INSERT INTO ticket_msgs (ticket_id,sender,content,created_at) VALUES (?,'admin',?,?)")
-                    ->execute([$id, $content, now()]);
-                db()->prepare("UPDATE tickets SET status='replied', updated_at=? WHERE id=?")->execute([now(), $id]);
-                flash('已回复');
-            }
-        }
-        redirect('/admin/tickets/' . $id);
-    }
-    $msgs = db()->prepare("SELECT * FROM ticket_msgs WHERE ticket_id=? ORDER BY id");
-    $msgs->execute([$id]);
-    $msgs = $msgs->fetchAll();
-    page('工单 ' . $tk['ticket_no'], function () use ($tk, $msgs) {
-        echo '<div class="pagehead"><h2 style="margin:0">' . e((string)$tk['subject']) . '</h2>';
-        echo '<a class="btn ghost sm" href="/admin/tickets">返回列表</a></div>';
-        echo '<p class="muted small">' . e((string)$tk['ticket_no']) . ' · ' . e((string)$tk['email']) . ' · ' . e((string)$tk['category']) . '</p>';
-        foreach ($msgs as $msg) {
-            $admin = $msg['sender'] === 'admin';
-            echo '<div class="tkmsg' . ($admin ? ' admin' : '') . '"><div class="tkmeta">' . ($admin ? '我（客服）' : '用户') . ' · ' . e((string)$msg['created_at']) . '</div>';
-            echo nl2br(e((string)$msg['content'])) . '</div>';
-        }
-        echo '<div class="panel" style="margin-top:16px"><form method="post">' . csrf_field();
-        echo '<label>回复用户<textarea name="content" rows="5" required></textarea></label>';
-        echo '<div style="display:flex;gap:10px"><button class="btn" type="submit">发送回复</button>';
-        echo '<button class="btn ghost" type="submit" name="action" value="close">关闭工单</button></div>';
-        echo '</form></div>';
-    });
-}
-
-elseif ($path === '/admin/coupons') {
-    require_admin();
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        csrf_check();
-        $act = (string)($_POST['act'] ?? '');
-        if ($act === 'add') {
-            $code = strtoupper(trim((string)($_POST['code'] ?? '')));
-            $type = ($_POST['type'] ?? 'amount') === 'percent' ? 'percent' : 'amount';
-            $value = (float)($_POST['value'] ?? 0);
-            if ($code === '' || $value <= 0) {
-                flash('优惠码和优惠值不能为空', 'err');
-            } else {
-                try {
-                    db()->prepare("INSERT INTO coupons (code,type,value,min_amount,starts_at,ends_at,max_uses,used,per_email,enabled,created_at)
-                                   VALUES (?,?,?,?,?,?,?,0,?,1,?)")
-                        ->execute([$code, $type, $value, (float)($_POST['min_amount'] ?? 0),
-                                   trim((string)($_POST['starts_at'] ?? '')), trim((string)($_POST['ends_at'] ?? '')),
-                                   (int)($_POST['max_uses'] ?? 0), (int)($_POST['per_email'] ?? 0), now()]);
-                    flash('优惠码已创建：' . $code);
-                } catch (Throwable $e) {
-                    flash('优惠码已存在', 'err');
-                }
-            }
-        } elseif ($act === 'toggle') {
-            db()->prepare("UPDATE coupons SET enabled=1-enabled WHERE id=?")->execute([(int)($_POST['id'] ?? 0)]);
-        } elseif ($act === 'delete') {
-            db()->prepare("DELETE FROM coupons WHERE id=?")->execute([(int)($_POST['id'] ?? 0)]);
-        }
-        redirect('/admin/coupons');
-    }
-    $rows = db()->query("SELECT * FROM coupons ORDER BY id DESC LIMIT 200")->fetchAll();
-    page('优惠码', function () use ($rows) {
-        echo '<div class="pagehead"><h2 style="margin:0">优惠码</h2></div>';
-        echo '<div class="panel"><h3 style="margin-top:0">新建优惠码</h3><form method="post">' . csrf_field();
-        echo '<input type="hidden" name="act" value="add">';
-        echo '<div class="row2"><label>优惠码<input type="text" name="code" required placeholder="如 SALE20" style="text-transform:uppercase"></label>';
-        echo '<label>类型<select name="type" data-nice><option value="amount">立减金额（元）</option><option value="percent">按百分比折扣（%）</option></select></label></div>';
-        echo '<div class="row2"><label>优惠值<input type="number" step="0.01" name="value" required placeholder="立减 5 或 折扣 20"></label>';
-        echo '<label>最低订单金额（0 不限）<input type="number" step="0.01" name="min_amount" value="0"></label></div>';
-        echo '<div class="row2"><label>开始时间（可留空）<input type="text" name="starts_at" placeholder="2026-12-01 00:00:00"></label>';
-        echo '<label>结束时间（可留空）<input type="text" name="ends_at" placeholder="2026-12-31 23:59:59"></label></div>';
-        echo '<div class="row2"><label>最多使用次数（0 不限）<input type="number" name="max_uses" value="0"></label>';
-        echo '<label>每个邮箱限用（0 不限）<input type="number" name="per_email" value="0"></label></div>';
-        echo '<button class="btn" type="submit">创建</button></form></div>';
-        echo '<div class="panel" style="margin-top:16px"><table class="table"><tr><th>优惠码</th><th>类型</th><th>值</th><th>使用</th><th>有效期</th><th>状态</th><th></th></tr>';
-        foreach ($rows as $r) {
-            $tv = (string)$r['type'] === 'percent' ? ('-' . (float)$r['value'] . '%') : ('-¥' . money((float)$r['value']));
-            echo '<tr><td><b>' . e((string)$r['code']) . '</b></td><td>' . ((string)$r['type'] === 'percent' ? '折扣' : '立减') . '</td>';
-            echo '<td>' . e($tv) . '</td><td>' . (int)$r['used'] . ' / ' . ((int)$r['max_uses'] > 0 ? (int)$r['max_uses'] : '∞') . '</td>';
-            echo '<td class="small muted">' . e((string)$r['starts_at'] ?: '不限') . ' ~ ' . e((string)$r['ends_at'] ?: '不限') . '</td>';
-            echo '<td>' . ((int)$r['enabled'] ? '启用' : '停用') . '</td>';
-            echo '<td style="white-space:nowrap"><form method="post" style="display:inline">' . csrf_field()
-               . '<input type="hidden" name="act" value="toggle"><input type="hidden" name="id" value="' . (int)$r['id'] . '">'
-               . '<button class="btn xs ghost" type="submit">' . ((int)$r['enabled'] ? '停用' : '启用') . '</button></form> ';
-            echo '<form method="post" style="display:inline" onsubmit="return confirm(\'删除这个优惠码？\')">' . csrf_field()
-               . '<input type="hidden" name="act" value="delete"><input type="hidden" name="id" value="' . (int)$r['id'] . '">'
-               . '<button class="btn xs ghost" type="submit">删除</button></form></td></tr>';
-        }
-        if (!$rows) echo '<tr><td colspan="7" class="center muted" style="padding:26px">还没有优惠码</td></tr>';
-        echo '</table></div>';
-    });
-}
-
-elseif ($path === '/admin/accounts.csv') {
-    require_admin();
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="accounts-' . date('Ymd') . '.csv"');
-    echo "\xEF\xBB\xBF";
-    $out = fopen('php://output', 'w');
-    fputcsv($out, ['邮箱', '状态', '注册时间', '最近登录']);
-    foreach (db()->query("SELECT * FROM users ORDER BY id") as $u) {
-        fputcsv($out, [$u['email'], ((int)$u['status'] ? '正常' : '停用'), $u['created_at'], $u['last_login_at']]);
-    }
-    fclose($out);
-    exit;
-}
-
-elseif ($path === '/admin/accounts') {
-    redirect('/admin/users');
-}
-
-elseif ($path === '/admin/kb') {
-    require_admin();
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        csrf_check();
-        $act = (string)($_POST['act'] ?? '');
-        if ($act === 'save') {
-            $id = (int)($_POST['id'] ?? 0);
-            $title = trim((string)($_POST['title'] ?? ''));
-            $content = (string)($_POST['content'] ?? '');
-            $cat = trim((string)($_POST['cat'] ?? '')) ?: '常见问题';
-            if ($title === '') flash('标题不能为空', 'err');
-            else {
-                $stc = db()->prepare("SELECT id FROM kb_cats WHERE name=?");
-                $stc->execute([$cat]);
-                $cid = (int)$stc->fetchColumn();
-                if (!$cid) {
-                    db()->prepare("INSERT INTO kb_cats (name,sort,enabled) VALUES (?,0,1)")->execute([$cat]);
-                    $cid = (int)db()->lastInsertId();
-                }
-                if ($id > 0) {
-                    db()->prepare("UPDATE kb_articles SET cat_id=?,title=?,content=?,updated_at=? WHERE id=?")->execute([$cid, $title, $content, now(), $id]);
-                } else {
-                    db()->prepare("INSERT INTO kb_articles (cat_id,title,content,sort,enabled,views,created_at,updated_at) VALUES (?,?,?,0,1,0,?,?)")->execute([$cid, $title, $content, now(), now()]);
-                }
-                flash('文章已保存');
-            }
-        } elseif ($act === 'delete') {
-            db()->prepare("DELETE FROM kb_articles WHERE id=?")->execute([(int)($_POST['id'] ?? 0)]);
-            flash('已删除');
-        }
-        redirect('/admin/kb');
-    }
-    $edit = null;
-    if ((int)($_GET['edit'] ?? 0) > 0) {
-        $st = db()->prepare("SELECT * FROM kb_articles WHERE id=?");
-        $st->execute([(int)$_GET['edit']]);
-        $edit = $st->fetch() ?: null;
-    }
-    $rows = db()->query("SELECT a.*, c.name AS cat FROM kb_articles a LEFT JOIN kb_cats c ON c.id=a.cat_id ORDER BY a.sort, a.id DESC")->fetchAll();
-    page('知识库', function () use ($rows, $edit) {
-        echo '<div class="pagehead"><h2 style="margin:0">知识库</h2><a class="btn ghost sm" href="/kb" target="_blank">前台查看</a></div>';
-        echo '<div class="panel"><h3 style="margin-top:0">' . ($edit ? '编辑文章' : '新建文章') . '</h3><form method="post">' . csrf_field();
-        echo '<input type="hidden" name="act" value="save"><input type="hidden" name="id" value="' . ($edit ? (int)$edit['id'] : 0) . '">';
-        echo '<div class="row2"><label>标题<input type="text" name="title" required value="' . e($edit ? (string)$edit['title'] : '') . '"></label>';
-        echo '<label>分类<input type="text" name="cat" placeholder="如 新手入门" value="' . e($edit ? (string)($edit['cat_id'] ? db()->query("SELECT name FROM kb_cats WHERE id=" . (int)$edit['cat_id'])->fetchColumn() : '') : '') . '"></label></div>';
-        echo '<label>内容<textarea name="content" rows="10" style="width:100%">' . e($edit ? (string)$edit['content'] : '') . '</textarea></label>';
-        echo '<button class="btn" type="submit">保存</button> ' . ($edit ? '<a class="btn ghost" href="/admin/kb">取消</a>' : '') . '</form></div>';
-        echo '<div class="panel" style="margin-top:16px"><table class="table"><tr><th>标题</th><th>分类</th><th>阅读</th><th>更新时间</th><th>操作</th></tr>';
-        foreach ($rows as $r) {
-            echo '<tr><td><b>' . e((string)$r['title']) . '</b></td><td>' . e((string)($r['cat'] ?: '-')) . '</td><td>' . (int)$r['views'] . '</td>';
-            echo '<td class="small muted">' . e((string)$r['updated_at']) . '</td><td style="white-space:nowrap">';
-            echo '<a class="btn xs ghost" href="/admin/kb?edit=' . (int)$r['id'] . '">编辑</a> ';
-            echo '<form method="post" style="display:inline" onsubmit="return confirm(\'删除这篇文章？\')">' . csrf_field() . '<input type="hidden" name="act" value="delete"><input type="hidden" name="id" value="' . (int)$r['id'] . '"><button class="btn xs ghost" type="submit">删除</button></form></td></tr>';
-        }
-        if (!$rows) echo '<tr><td colspan="5" class="center muted" style="padding:26px">还没有文章</td></tr>';
-        echo '</table></div>';
-    });
-}
-
-elseif ($path === '/admin/traffic') {
-    require_admin();
-    $days = [];
-    for ($i = 13; $i >= 0; $i--) $days[date('Y-m-d', time() - $i * 86400)] = 0.0;
-    foreach (db()->query("SELECT day, SUM(used_gb) AS s FROM traffic_log GROUP BY day") as $r) {
-        if (isset($days[(string)$r['day']])) $days[(string)$r['day']] = (float)$r['s'];
-    }
-    $prev = null; $daily = [];
-    foreach ($days as $d => $v) { $daily[$d] = $prev === null ? 0 : max(0, $v - $prev); $prev = $v; }
-    $today = date('Y-m-d');
-    $top = db()->prepare("SELECT email, used_gb FROM traffic_log WHERE day=? ORDER BY used_gb DESC LIMIT 10");
-    $top->execute([$today]);
-    $tops = $top->fetchAll();
-    page('流量统计', function () use ($daily, $tops, $today) {
-        echo '<div class="pagehead"><h2 style="margin:0">流量明细</h2><span class="muted small">最近 14 天</span></div>';
-        echo '<div class="panel"><h3 style="margin-top:0">每日新增流量</h3><table class="table"><tr><th>日期</th><th>新增流量</th><th></th></tr>';
-        $max = 0.001; foreach ($daily as $v) if ($v > $max) $max = $v;
-        foreach (array_reverse($daily, true) as $d => $v) {
-            $w = max(1, (int)round($v / $max * 100));
-            echo '<tr><td data-label="日期">' . e($d) . '</td><td data-label="新增流量">' . e(gb_text($v)) . '</td>';
-            echo '<td data-label="趋势" class="bartd"><div style="height:8px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden"><i style="display:block;height:100%;width:' . $w . '%;background:linear-gradient(90deg,var(--primary),var(--accent))"></i></div></td></tr>';
-        }
-        echo '</table><p class="muted small">数据来自每 5 分钟同步的快照，续费重置流量后当天数值可能偏低。</p></div>';
-        echo '<div class="panel"><h3 style="margin-top:0">今日账号用量 TOP 10（' . e($today) . '）</h3><table class="table"><tr><th>邮箱</th><th>累计用量</th></tr>';
-        foreach ($tops as $t) echo '<tr><td data-label="邮箱">' . e((string)$t['email']) . '</td><td data-label="累计用量">' . e(gb_text((float)$t['used_gb'])) . '</td></tr>';
-        if (!$tops) echo '<tr><td colspan="2" class="center muted" style="padding:26px">今天还没有数据</td></tr>';
-        echo '</table></div>';
-    });
-}
-
-elseif ($path === '/admin/notices') {
-    require_admin();
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        csrf_check();
-        $act = (string)($_POST['act'] ?? '');
-        if ($act === 'add') {
-            $title = trim((string)($_POST['title'] ?? ''));
-            $content = trim((string)($_POST['content'] ?? ''));
-            if ($title !== '') {
-                db()->prepare("INSERT INTO announcements (title,content,kind,enabled,sort,created_at) VALUES (?,?,'notice',1,0,?)")
-                    ->execute([$title, $content, now()]);
-                flash('公告已发布');
-            }
-        } elseif ($act === 'toggle') {
-            db()->prepare("UPDATE announcements SET enabled=1-enabled WHERE id=?")->execute([(int)($_POST['id'] ?? 0)]);
-            flash('已更新');
-        } elseif ($act === 'delete') {
-            db()->prepare("DELETE FROM announcements WHERE id=?")->execute([(int)($_POST['id'] ?? 0)]);
-            flash('已删除');
-        }
-        redirect('/admin/notices');
-    }
-    $rows = db()->query("SELECT * FROM announcements ORDER BY id DESC LIMIT 100")->fetchAll();
-    page('公告管理', function () use ($rows) {
-        echo '<div class="pagehead"><h2 style="margin:0">公告</h2></div>';
-        echo '<div class="panel"><h3 style="margin-top:0">发布新公告</h3><form method="post">' . csrf_field();
-        echo '<input type="hidden" name="act" value="add">';
-        echo '<label>标题<input type="text" name="title" required maxlength="100"></label>';
-        echo '<label>内容<textarea name="content" rows="4"></textarea></label>';
-        echo '<button class="btn" type="submit">发布</button></form></div>';
-        echo '<div class="panel" style="margin-top:16px"><table class="table"><tr><th>标题</th><th>内容</th><th>状态</th><th>时间</th><th></th></tr>';
-        foreach ($rows as $r) {
-            echo '<tr><td><b>' . e((string)$r['title']) . '</b></td>';
-            echo '<td class="small muted" style="max-width:420px">' . e(mb_substr((string)$r['content'], 0, 80)) . '</td>';
-            echo '<td>' . ((int)$r['enabled'] ? '显示中' : '已隐藏') . '</td>';
-            echo '<td class="small muted">' . e((string)$r['created_at']) . '</td>';
-            echo '<td style="white-space:nowrap"><form method="post" style="display:inline">' . csrf_field()
-               . '<input type="hidden" name="act" value="toggle"><input type="hidden" name="id" value="' . (int)$r['id'] . '">'
-               . '<button class="btn xs ghost" type="submit">' . ((int)$r['enabled'] ? '隐藏' : '显示') . '</button></form> ';
-            echo '<form method="post" style="display:inline" onsubmit="return confirm(\'删除这条公告？\')">' . csrf_field()
-               . '<input type="hidden" name="act" value="delete"><input type="hidden" name="id" value="' . (int)$r['id'] . '">'
-               . '<button class="btn xs ghost" type="submit">删除</button></form></td></tr>';
-        }
-        if (!$rows) echo '<tr><td colspan="5" class="center muted" style="padding:26px">还没有公告</td></tr>';
-        echo '</table></div>';
-    });
-}
-
+/* ================= 后台 ================= */
 elseif ($path === '/admin/login') {
     if (!has_admin()) {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -1706,7 +889,7 @@ elseif ($path === '/admin/login') {
         echo '<label>管理员账号<input type="text" name="username" required value="admin"></label>';
         echo '<label>管理员密码（至少 8 位）<input type="password" name="password" required></label>';
         echo '<button class="btn wide">创建并进入</button></form>';
-        echo '<p class="muted small center">这是管理员初始化页面。用户注册登录后，在个人中心管理订阅和订单。</p>';
+        echo '<p class="muted small center">这是管理员初始化页面。普通用户无需注册，购买后用邮箱查询订阅。</p>';
         echo '</div></main>'; page_foot(); exit;
     }
     $ip = login_ip();
@@ -1731,7 +914,7 @@ elseif ($path === '/admin/login') {
     echo '<label>账号<input type="text" name="username" required></label>';
     echo '<label>密码<input type="password" name="password" required></label>';
     echo '<button class="btn wide">登录</button></form>';
-    echo '<p class="muted small center">管理员后台。用户注册登录后可在 <a href="/account">个人中心</a> 查看订阅和订单。</p>';
+    echo '<p class="muted small center">管理员后台。普通用户无需注册，购买后在 <a href="/query">我的订阅</a> 输入邮箱即可查询。</p>';
     echo '</div></main>'; page_foot(); exit;
 }
 
@@ -1804,21 +987,15 @@ elseif ($path === '/admin') {
 
     $totalQuota = array_sum(array_column($rows, 'quota'));
     $totalUsed  = array_sum(array_column($rows, 'used'));
-    // 同一个人多个套餐只算一个人
-    $uniqPeople = fn(array $rs) => count(array_unique(array_filter(array_map(fn($r) => strtolower(trim((string)$r['email'])), $rs))));
-    $expiring   = $uniqPeople(array_filter($rows, fn($r) => $r['expire'] > $nowTs && $r['expire'] < $nowTs + 7 * 86400));
-    $abnormal   = $uniqPeople(array_filter($rows, fn($r) => in_array($r['status'], ['exhausted', 'expired'], true)));
+    $expiring   = count(array_filter($rows, fn($r) => $r['expire'] > $nowTs && $r['expire'] < $nowTs + 7 * 86400));
+    $abnormal   = count(array_filter($rows, fn($r) => in_array($r['status'], ['exhausted', 'expired'], true)));
     $usageRate  = $totalQuota > 0 ? $totalUsed / $totalQuota * 100 : 0;
 
     // 在线（5 分钟内活动过）
     $since5 = date('Y-m-d H:i:s', $nowTs - 300);
     $q5 = db()->quote($since5);
-    // 按邮箱去重，一个用户多套餐只算一个人
-    $online = (int)db()->query("SELECT COUNT(DISTINCT email) FROM (
-        SELECT s.email AS email FROM sub_accounts a JOIN subs s ON s.id=a.sub_id WHERE a.last_seen >= {$q5}
-        UNION ALL
-        SELECT o.email AS email FROM order_accounts a JOIN orders o ON o.id=a.order_id WHERE a.last_seen >= {$q5}
-    ) u")->fetchColumn();
+    $online = (int)db()->query("SELECT COUNT(*) FROM sub_accounts WHERE last_seen >= {$q5}")->fetchColumn()
+            + (int)db()->query("SELECT COUNT(*) FROM order_accounts WHERE last_seen >= {$q5}")->fetchColumn();
 
     // 今日 / 累计
     $today = date('Y-m-d');
@@ -1882,7 +1059,7 @@ elseif ($path === '/admin') {
         /* KPI */
         echo '<div class="kpis">';
         $kpis = [
-            ['用户总数', count(array_unique(array_filter(array_map(fn($r) => strtolower(trim((string)$r['email'])), $rows)))), '人', ''],
+            ['用户总数', count($rows), '人', ''],
             ['在线用户', $online, '人', $online ? 'ok' : ''],
             ['今日流量', number_format($usedToday, 2), 'GB', ''],
             ['累计流量', number_format($totalUsed, 2), 'GB', ''],
@@ -2146,10 +1323,6 @@ elseif ($path === '/admin/users') {
         redirect('/admin/users');
     }
 
-    // 注册账号（用于在用户列表里显示状态、停用、重置密码）
-    $accts = [];
-    foreach (db()->query("SELECT * FROM users") as $a) $accts[strtolower((string)$a['email'])] = $a;
-
     // 按邮箱聚合：全地区订阅 + 单地区订单
     $subs   = db()->query("SELECT * FROM subs ORDER BY id DESC")->fetchAll();
     $orders = db()->query("SELECT * FROM orders WHERE status='provisioned' ORDER BY id DESC")->fetchAll();
@@ -2157,33 +1330,27 @@ elseif ($path === '/admin/users') {
     $keyOf  = function ($email) { return strtolower(trim((string)$email)); };
     foreach ($subs as $sb) {
         $k = $keyOf($sb['email']);
-        if (!isset($users[$k])) $users[$k] = ['email' => $sb['email'], 'pools' => [], 'singles' => []];
-        $users[$k]['pools'][] = $sb;
+        if (!isset($users[$k])) $users[$k] = ['email' => $sb['email'], 'pool' => null, 'singles' => []];
+        $users[$k]['pool'] = $sb;
     }
     foreach ($orders as $o) {
         if ((string)($o['note'] ?? '') !== 'single') continue;
         $k = $keyOf($o['email']);
-        if (!isset($users[$k])) $users[$k] = ['email' => $o['email'], 'pools' => [], 'singles' => []];
+        if (!isset($users[$k])) $users[$k] = ['email' => $o['email'], 'pool' => null, 'singles' => []];
         $users[$k]['singles'][] = $o;
     }
-    // 只注册未购买的用户也要能看到
-    foreach ($accts as $k => $a) {
-        if (!isset($users[$k])) $users[$k] = ['email' => $a['email'], 'pools' => [], 'singles' => []];
-    }
     foreach ($users as &$u) {
-        $used = 0.0; $quota = 0.0; $exp = ''; $seen = ''; $accCount = 0;
-        foreach ($u['pools'] as $pl) {
-            $used  += (float)$pl['used_gb'];
-            $quota += (float)$pl['quota_gb'];
-            $exp    = max($exp, (string)$pl['expire_at']);
-            $seen   = max($seen, (string)($pl['last_seen'] ?? ''));
+        $used = 0.0; $quota = 0.0; $exp = ''; $seen = '';
+        if ($u['pool']) {
+            $used  += (float)$u['pool']['used_gb'];
+            $quota += (float)$u['pool']['quota_gb'];
+            $exp    = max($exp, (string)$u['pool']['expire_at']);
+            $seen   = max($seen, (string)($u['pool']['last_seen'] ?? ''));
         }
         $seenUuid = [];
         foreach ($u['singles'] as $o) {
             $uk = (string)($o['uuid'] ?? '');
             if ($uk === '' || !isset($seenUuid[$uk])) $used += (float)$o['used_gb'];
-            if ($uk !== '' && !isset($seenUuid[$uk])) $accCount = ($accCount ?? 0) + 1;
-            if ($uk === '') $accCount = ($accCount ?? 0) + 1;
             if ($uk !== '') $seenUuid[$uk] = true;
             $quota += (float)$o['traffic_gb'];
             $e = trim((string)($o['expire_at'] ?? ''));
@@ -2195,7 +1362,6 @@ elseif ($path === '/admin/users') {
             $seen = max($seen, (string)($o['last_seen'] ?? ''));
         }
         $u['used'] = $used; $u['quota'] = $quota; $u['expire'] = $exp; $u['seen'] = $seen;
-        $u['accCount'] = (int)($accCount ?? 0);
     }
     unset($u);
     usort($users, function ($a, $b) { return $b['used'] <=> $a['used']; });
@@ -2208,7 +1374,7 @@ elseif ($path === '/admin/users') {
     $filtered = [];
     foreach ($users as $u) {
         if ($q !== '' && stripos((string)$u['email'], $q) === false) continue;
-        $hasPool   = !empty($u['pools']);
+        $hasPool   = $u['pool'] !== null;
         $hasSingle = !empty($u['singles']);
         if ($type === 'pool' && !$hasPool) continue;
         if ($type === 'single' && !$hasSingle) continue;
@@ -2222,10 +1388,10 @@ elseif ($path === '/admin/users') {
     }
     $users = $filtered;
 
-    page('用户', function () use ($users, $q, $type, $state, $accts) {
+    page('用户', function () use ($users, $q, $type, $state) {
         echo '<div class="actions" style="justify-content:space-between;align-items:center">';
         echo '<h2 style="margin:0">用户</h2>';
-        echo '<div class="actions" style="margin:0"><a class="btn" href="/admin/subs/new">添加用户</a><a class="btn ghost" href="/admin/users?syncall=1">全部立即同步</a><a class="btn ghost" href="/admin/accounts.csv">导出 CSV</a></div></div>';
+        echo '<div class="actions" style="margin:0"><a class="btn" href="/admin/subs/new">添加用户</a><a class="btn ghost" href="/admin/users?syncall=1">全部立即同步</a></div></div>';
         echo '<p class="muted small">同一邮箱的全地区订阅和单地区订阅会归到一个用户名下。点「查看」看该用户的全部套餐。</p>';
         echo '<form method="get" action="/admin/users" class="panel filterbar cols3">';
         echo '<label>关键词<input type="text" name="q" value="' . e($q) . '" placeholder="邮箱（支持部分匹配）"></label>';
@@ -2246,187 +1412,18 @@ elseif ($path === '/admin/users') {
         foreach ($users as $u) {
             $pct = $u['quota'] > 0 ? $u['used'] / $u['quota'] * 100 : 0;
             $fresh = $u['expire'] !== '' && strtotime($u['expire']) < time();
-            $ak = strtolower((string)$u['email']);
-            $acct = $accts[$ak] ?? null;
-            echo '<tr><td><b>' . e($u['email']) . '</b>';
-            if ($acct) {
-                echo '<div class="small" style="margin-top:3px">' . ((int)$acct['status'] ? '<span class="pill ok">账号正常</span>' : '<span class="pill bad">已停用</span>') . '</div>';
-            } else {
-                echo '<div class="small muted" style="margin-top:3px">未注册</div>';
-            }
-            echo '</td>';
+            echo '<tr><td><b>' . e($u['email']) . '</b></td>';
             echo '<td>';
-            if ($u['pools']) echo '<span class="pill t-all">全地区' . (count($u['pools']) > 1 ? ' · ' . count($u['pools']) . ' 个订阅' : '') . '</span> ';
-            if ($u['singles']) echo '<span class="pill t-single">单地区 · ' . max(1, (int)$u['accCount']) . ' 个账号</span>';
+            if ($u['pool']) echo '<span class="pill t-all">全地区</span> ';
+            if ($u['singles']) echo '<span class="pill t-single">单地区×' . count($u['singles']) . '</span>';
             echo '</td>';
             echo '<td>' . e(number_format($u['used'], 2)) . ' / ' . e(number_format($u['quota'], 0)) . ' GB <span class="muted small">(' . pct_text($pct) . ')</span>';
             echo '<div class="progress"><i class="' . ($pct >= 95 ? 'bad' : ($pct >= 75 ? 'warn' : 'ok')) . '" style="width:' . pct_width($pct) . '"></i></div></td>';
             echo '<td class="small">' . e(expire_label(strtotime($u['expire']))) . ($fresh ? ' <span class="pill bad">已过期</span>' : '') . '</td>';
             echo '<td class="small">' . e(ago_text($u['seen'])) . '</td>';
-            echo '<td><div class="rowacts"><a class="btn xs" href="/admin/users/' . rawurlencode($u['email']) . '">查看</a>';
-            if ($acct) {
-                echo '<form method="post" action="/admin/users/acct">' . csrf_field()
-                   . '<input type="hidden" name="email" value="' . e((string)$u['email']) . '">'
-                   . '<input type="hidden" name="act" value="' . ((int)$acct['status'] ? 'ban' : 'unban') . '">'
-                   . '<button class="btn xs ghost" type="submit">' . ((int)$acct['status'] ? '停用' : '恢复') . '</button></form>';
-                echo '<a class="btn xs ghost" href="/admin/users/' . rawurlencode($u['email']) . '/edit">编辑</a>';
-            }
-            echo '</div></td></tr>';
+            echo '<td><a class="btn xs" href="/admin/users/' . rawurlencode($u['email']) . '">查看</a></td></tr>';
         }
         echo '</table>';
-    });
-}
-
-elseif ($path === '/admin/users/acct' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    require_admin();
-    csrf_check();
-    $email = strtolower(trim((string)($_POST['email'] ?? '')));
-    $act = (string)($_POST['act'] ?? '');
-    $st = db()->prepare("SELECT * FROM users WHERE LOWER(email)=?");
-    $st->execute([$email]);
-    $a = $st->fetch();
-    if (!$a) { flash('该用户还没有注册账号', 'err'); redirect('/admin/users'); }
-    if ($act === 'ban') {
-        db()->prepare("UPDATE users SET status=0 WHERE id=?")->execute([(int)$a['id']]);
-        flash('已停用账号：' . $email);
-    } elseif ($act === 'unban') {
-        db()->prepare("UPDATE users SET status=1 WHERE id=?")->execute([(int)$a['id']]);
-        flash('已恢复账号：' . $email);
-    } elseif ($act === 'reset') {
-        $np = strtoupper(bin2hex(random_bytes(4)));
-        db()->prepare("UPDATE users SET password=? WHERE id=?")->execute([password_hash($np, PASSWORD_DEFAULT), (int)$a['id']]);
-        flash('新密码：' . $np . '（请转告用户）');
-    }
-    redirect('/admin/users');
-}
-
-elseif (preg_match('#^/admin/users/([^/]+)/edit$#', $path, $m)) {
-    require_admin();
-    $email = strtolower(urldecode($m[1]));
-    $st = db()->prepare("SELECT * FROM users WHERE LOWER(email)=?");
-    $st->execute([$email]);
-    $a = $st->fetch();
-    $plans = db()->query("SELECT * FROM plans WHERE enabled=1 AND kind<>'topup' ORDER BY sort,id")->fetchAll();
-
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        csrf_check();
-        $newEmail = strtolower(trim((string)($_POST['email'] ?? $email)));
-        $status  = ((int)($_POST['status'] ?? 1)) === 0 ? 0 : 1;
-        $balance = round((float)($_POST['balance'] ?? 0), 2);
-        $p1 = (string)($_POST['password'] ?? '');
-        $p2 = (string)($_POST['password2'] ?? '');
-        $err = '';
-        if (!filter_var($newEmail, FILTER_VALIDATE_EMAIL)) $err = '邮箱格式不正确';
-        elseif ($newEmail !== $email) {
-            $chk = db()->prepare("SELECT id FROM users WHERE LOWER(email)=? AND id<>?");
-            $chk->execute([$newEmail, $a ? (int)$a['id'] : 0]);
-            if ($chk->fetchColumn()) $err = '这个邮箱已经有账号了';
-        }
-        if ($err === '' && $p1 !== '' && strlen($p1) < 6) $err = '密码至少 6 位';
-        if ($err === '' && $p1 !== '' && $p1 !== $p2) $err = '两次输入的密码不一致';
-        if ($err === '' && !$a && $p1 === '') $err = '该用户还没有登录账号，请设置密码来创建';
-        if ($err !== '') { flash($err, 'err'); redirect('/admin/users/' . rawurlencode($email) . '/edit'); }
-
-        $pdo = db();
-        $pdo->beginTransaction();
-        try {
-            if ($a) {
-                $pdo->prepare("UPDATE users SET email=?, status=?, balance=? WHERE id=?")->execute([$newEmail, $status, $balance, (int)$a['id']]);
-                if ($p1 !== '') $pdo->prepare("UPDATE users SET password=? WHERE id=?")->execute([password_hash($p1, PASSWORD_DEFAULT), (int)$a['id']]);
-            } else {
-                $code = strtoupper(substr(md5($newEmail . microtime(true)), 0, 8));
-                $pdo->prepare("INSERT INTO users (email,password,status,created_at,last_login_at,balance,invite_code,invited_by) VALUES (?,?,?,?,'',?,?,0)")
-                    ->execute([$newEmail, password_hash($p1, PASSWORD_DEFAULT), $status, now(), $balance, $code]);
-            }
-            if ($newEmail !== $email) {
-                foreach (['orders', 'subs', 'tickets', 'commissions'] as $t) {
-                    $col = $t === 'commissions' ? 'from_email' : 'email';
-                    $pdo->prepare("UPDATE $t SET $col=? WHERE LOWER($col)=?")->execute([$newEmail, $email]);
-                }
-            }
-            $pdo->commit();
-        } catch (Throwable $e) {
-            $pdo->rollBack();
-            flash('保存失败：' . $e->getMessage(), 'err');
-            redirect('/admin/users/' . rawurlencode($email) . '/edit');
-        }
-        flash('用户资料已保存');
-
-        // 加流量（填了才执行）
-        $gb = (float)($_POST['gb'] ?? 0);
-        if ($gb > 0) {
-            $r = admin_add_traffic($newEmail, $gb);
-            flash(!empty($r['ok']) ? ('已加 ' . $gb . ' GB：' . (string)($r['msg'] ?? '')) : ('加量失败：' . (string)($r['msg'] ?? '')), !empty($r['ok']) ? 'ok' : 'err');
-        }
-
-        // 开通套餐（选了才执行）
-        $planId = (int)($_POST['plan_id'] ?? 0);
-        if ($planId > 0) {
-            $period = (string)($_POST['period'] ?? '');
-            $stp = db()->prepare("SELECT * FROM plans WHERE id=? AND enabled=1 AND kind<>'topup'");
-            $stp->execute([$planId]);
-            $plan = $stp->fetch();
-            $row = $plan ? (plan_price_row($planId, $period) ?: (plan_prices($planId)[0] ?? null)) : null;
-            if (!$plan || !$row) {
-                flash('套餐或周期不存在', 'err');
-            } else {
-                $traffic = (float)($row['traffic_gb'] ?? 0) > 0 ? (float)$row['traffic_gb'] : (float)$plan['traffic_gb'];
-                $serverId = 0; $region = '管理员开通';
-                if (plan_scope($planId) !== 'all') {
-                    $srv = all_servers(true);
-                    if (!$srv) {
-                        flash('没有可用服务器，无法开通单地区套餐', 'err');
-                        redirect('/admin/users/' . rawurlencode($newEmail) . '/edit');
-                    }
-                    $serverId = (int)$srv[0]['id'];
-                    $region = server_region($srv[0]);
-                }
-                $no = order_no();
-                db()->prepare("INSERT INTO orders (order_no,plan_id,plan_name,days,traffic_gb,amount,email,contact,status,created_at,server_id,region,note,type,period,surplus_amount,coupon_code,discount_amount,paid_at)
-                               VALUES (?,?,?,?,?,0,?,?,'paid',?,?,?,?,'new',?,0,'',0,?)")
-                    ->execute([$no, $planId, (string)$plan['name'], (int)$row['days'], $traffic, $newEmail, '', now(), $serverId, $region, '管理员开通', (string)$row['period'], now()]);
-                provision_order((int)db()->lastInsertId());
-                $o2 = get_order($no);
-                if ($o2 && (string)$o2['status'] === 'provisioned') flash('已开通「' . $plan['name'] . ' ' . $row['label'] . '」');
-                else flash('开通失败：' . (string)($o2['note'] ?? '未知错误'), 'err');
-            }
-        }
-        redirect('/admin/users/' . rawurlencode($newEmail));
-    }
-
-    page('编辑用户', function () use ($email, $a, $plans) {
-        echo '<div class="panel narrow"><h2 style="margin-top:0">编辑用户</h2>';
-        echo '<p class="muted small" style="margin:-6px 0 14px">' . e($email) . '</p>';
-        echo '<form method="post">' . csrf_field();
-        echo '<label>邮箱（登录账号，可修改）<input type="email" name="email" value="' . e((string)($a['email'] ?? $email)) . '" required></label>';
-        echo '<div class="row2"><label>新密码（留空不改）<input type="password" name="password" minlength="6" placeholder="' . ($a ? '留空则保持原密码' : '必填，用于创建账号') . '"></label>';
-        echo '<label>确认密码<input type="password" name="password2"></label></div>';
-        echo '<div class="row2"><label>账号状态<select name="status" data-nice><option value="1"' . ((!$a || (int)$a['status'] === 1) ? ' selected' : '') . '>正常</option><option value="0"' . (($a && (int)$a['status'] === 0) ? ' selected' : '') . '>停用</option></select></label>';
-        echo '<label>余额（元）<input type="number" step="0.01" name="balance" value="' . e($a ? money((float)$a['balance']) : '0.00') . '"></label></div>';
-        echo '<div class="formsep"><span>加流量（选填）</span></div>';
-        echo '<label>增加流量（GB）<input type="number" step="0.001" min="0" name="gb" value="0" placeholder="0 表示不加"></label>';
-        echo '<div class="formsep"><span>直接开通套餐（选填）</span></div>';
-        if (!$plans) {
-            echo '<p class="muted small">还没有上架套餐。</p>';
-        } else {
-            echo '<div class="row2"><label>套餐<select name="plan_id" id="gplan">';
-            echo '<option value="0" data-p="">不开通</option>';
-            foreach ($plans as $pl) {
-                $opts = '';
-                foreach (plan_prices((int)$pl['id']) as $r) {
-                    $t = (float)($r['traffic_gb'] ?? 0) > 0 ? (float)$r['traffic_gb'] : (float)$pl['traffic_gb'];
-                    $opts .= '<option value="' . e((string)$r['period']) . '">' . e((string)$r['label']) . ' · ' . e(gb_text($t)) . ' · ' . (int)$r['days'] . ' 天</option>';
-                }
-                echo '<option value="' . (int)$pl['id'] . '" data-p="' . e($opts) . '">' . e((string)$pl['name']) . '</option>';
-            }
-            echo '</select></label>';
-            echo '<label>周期<select name="period" id="gperiod"></select></label></div>';
-        }
-        echo '<button class="btn wide" type="submit">保存并执行</button>';
-        if ($a) echo '<p class="muted small" style="margin-top:10px">邀请码 ' . e((string)$a['invite_code']) . ' · 注册于 ' . e((string)$a['created_at']) . ' · 最近登录 ' . e((string)($a['last_login_at'] ?: '从未登录')) . '</p>';
-        echo '<p class="muted small center" style="margin-top:8px"><a href="/admin/users">返回用户列表</a></p>';
-        echo '</form></div>';
-        echo '<script>(function(){var p=document.getElementById("gplan"),t=document.getElementById("gperiod");if(!p||!t)return;function u(){var o=p.options[p.selectedIndex].dataset.p||"";t.innerHTML=o||\'<option value="">— 先选套餐 —</option>\';}p.addEventListener("change",u);u();})();</script>';
     });
 }
 
@@ -2442,21 +1439,21 @@ elseif (preg_match('#^/admin/users/([^/]+)/add-traffic$#', $path, $m) && $_SERVE
 elseif (preg_match('#^/admin/users/([^/]+)$#', $path, $m)) {
     require_admin();
     $email  = urldecode($m[1]);
-    $st = db()->prepare("SELECT * FROM subs WHERE LOWER(email)=? ORDER BY id DESC"); $st->execute([strtolower($email)]);
-    $pools = $st->fetchAll();
-    $st = db()->prepare("SELECT * FROM orders WHERE LOWER(email)=? AND note='single' AND status='provisioned' ORDER BY id DESC"); $st->execute([strtolower($email)]);
+    $st = db()->prepare("SELECT * FROM subs WHERE email=? ORDER BY id DESC LIMIT 1"); $st->execute([$email]);
+    $pool = $st->fetch() ?: null;
+    $st = db()->prepare("SELECT * FROM orders WHERE email=? AND note='single' AND status='provisioned' ORDER BY id DESC"); $st->execute([$email]);
     $singles = $st->fetchAll();
-    if (!$pools && !$singles) { http_response_code(404); exit('用户不存在'); }
+    if (!$pool && !$singles) { http_response_code(404); exit('用户不存在'); }
 
-    $poolInfo = [];
-    foreach ($pools as $pl) {
-        $st = db()->prepare("SELECT plan_name FROM orders WHERE sub_id=? ORDER BY id DESC LIMIT 1"); $st->execute([(int)$pl['id']]);
-        $planName = (string)($st->fetchColumn() ?: '');
-        $st = db()->prepare("SELECT COUNT(*) FROM sub_accounts WHERE sub_id=?"); $st->execute([(int)$pl['id']]);
-        $poolInfo[] = ['sub' => $pl, 'plan' => $planName, 'nodes' => (int)$st->fetchColumn()];
+    $poolPlan = '';
+    if ($pool) {
+        $st = db()->prepare("SELECT plan_name FROM orders WHERE sub_id=? ORDER BY id DESC LIMIT 1"); $st->execute([(int)$pool['id']]);
+        $poolPlan = (string)($st->fetchColumn() ?: '');
+        $st = db()->prepare("SELECT COUNT(*) FROM sub_accounts WHERE sub_id=?"); $st->execute([(int)$pool['id']]);
+        $poolNodes = (int)$st->fetchColumn();
     }
 
-    page('用户 · ' . $email, function () use ($email, $poolInfo, $singles) {
+    page('用户 · ' . $email, function () use ($email, $pool, $singles, $poolPlan, $poolNodes) {
         echo '<div class="actions" style="justify-content:space-between;align-items:center">';
         echo '<h2 style="margin:0;overflow-wrap:anywhere">' . e($email) . '</h2>';
         echo '<a class="btn ghost" href="/admin/users">返回</a></div>';
@@ -2467,8 +1464,7 @@ elseif (preg_match('#^/admin/users/([^/]+)$#', $path, $m)) {
         echo '<button class="btn sm">加流量</button></form>';
         echo '<span class="muted small">只加流量，到期时间不变</span></div>';
 
-        foreach ($poolInfo as $pi) {
-            $pool = $pi['sub']; $poolPlan = $pi['plan']; $poolNodes = $pi['nodes'];
+        if ($pool) {
             $pct = (float)$pool['quota_gb'] > 0 ? (float)$pool['used_gb'] / (float)$pool['quota_gb'] * 100 : 0;
             echo '<div class="panel" style="margin:0 0 14px">';
             echo '<div class="paneltop"><h3>全地区共享 <span class="pill t-all">全地区</span></h3><span class="muted small">' . $poolNodes . ' 个节点</span></div>';
@@ -2482,51 +1478,16 @@ elseif (preg_match('#^/admin/users/([^/]+)$#', $path, $m)) {
             echo '<a class="btn sm ghost" href="/admin/users?sync=' . (int)$pool['id'] . '">同步</a></div></div>';
         }
 
-        // 同一面板账号的多次购买（续费）合并成一张卡片：额度累加、已用取账号实际值
-        $groups = [];
         foreach ($singles as $o) {
-            $uk  = (string)($o['uuid'] ?? '');
-            $key = $uk !== '' ? $uk : 'o' . (int)$o['id'];
+            $pct = (float)$o['traffic_gb'] > 0 ? (float)$o['used_gb'] / (float)$o['traffic_gb'] * 100 : 0;
             $exp = trim((string)($o['expire_at'] ?? ''));
             if ($exp === '') { $base = strtotime((string)($o['paid_at'] ?: $o['created_at'])) ?: time(); $exp = date('Y-m-d H:i:s', $base + ((int)$o['days']) * 86400); }
-            if (!isset($groups[$key])) $groups[$key] = ['rows' => [], 'quota' => 0.0, 'used' => 0.0, 'exp' => '', 'plans' => []];
-            $groups[$key]['rows'][]  = $o;
-            $groups[$key]['quota']  += (float)$o['traffic_gb'];
-            $groups[$key]['used']    = max($groups[$key]['used'], (float)$o['used_gb']);
-            $groups[$key]['plans'][] = (string)$o['plan_name'];
-            if ($exp > $groups[$key]['exp']) $groups[$key]['exp'] = $exp;
-        }
-        foreach ($groups as $g) {
-            $o     = $g['rows'][0];
-            $n     = count($g['rows']);
-            $quota = $g['quota'];
-            $used  = $g['used'];
-            $pct   = $quota > 0 ? $used / $quota * 100 : 0;
-            $plans = array_values(array_unique(array_filter($g['plans'])));
-            $planTxt = $plans ? implode('、', $plans) : '单地区';
-            $alloc = order_usage_alloc($g['rows'], $used);
-            $detail = $g['rows'];
-            usort($detail, function ($a, $b) {
-                $qa = (float)$a['traffic_gb']; $qb = (float)$b['traffic_gb'];
-                if ($qa != $qb) return $qa <=> $qb;
-                return (int)$a['id'] <=> (int)$b['id'];
-            });
             echo '<div class="panel" style="margin:0 0 14px">';
             echo '<div class="paneltop"><h3>单地区 <span class="pill t-single">单地区</span></h3><span class="muted small">' . e((string)($o['region'] ?: '未知地区')) . '</span></div>';
-            echo '<div class="kv"><span>套餐</span><b>' . e($planTxt) . '</b></div>';
-            echo '<div class="kv"><span>流量</span><b>' . e(number_format($used, 2)) . ' / ' . ($quota > 0 ? e(gb_text($quota)) . '（' . pct_text($pct) . '）' : '不限量') . '</b></div>';
+            echo '<div class="kv"><span>套餐</span><b>' . e((string)$o['plan_name']) . '</b></div>';
+            echo '<div class="kv"><span>流量</span><b>' . e(number_format((float)$o['used_gb'], 2)) . ' / ' . e(number_format((float)$o['traffic_gb'], 1)) . ' GB（' . pct_text($pct) . '）</b></div>';
             echo '<div class="progress big"><i class="' . ($pct >= 95 ? 'bad' : ($pct >= 75 ? 'warn' : '')) . '" style="width:' . pct_width($pct) . '"></i></div>';
-            if ($n > 1) {
-                echo '<div class="kv" style="align-items:flex-start"><span>明细</span><div class="muted small" style="line-height:1.8">';
-                foreach ($detail as $d) {
-                    $q2 = (float)$d['traffic_gb'];
-                    $u2 = (float)($alloc[(int)$d['id']] ?? 0);
-                    $s2 = $q2 > 0 ? ($u2 >= $q2 - 1e-9 ? '已用完' : ($u2 > 0 ? '使用中 ' . gb_text($u2) : '未使用')) : '不限量';
-                    echo e((string)$d['plan_name']) . ' ' . e(gb_text($q2)) . ' · ' . e($s2) . '<br>';
-                }
-                echo '</div></div>';
-            }
-            echo '<div class="kv"><span>到期</span><b>' . e(expire_label(strtotime($g['exp']), (int)$o['days'])) . '</b></div>';
+            echo '<div class="kv"><span>到期</span><b>' . e(expire_label(strtotime($exp), (int)$o['days'])) . '</b></div>';
             echo '<div class="kv"><span>订单号</span><b class="small">' . e((string)$o['order_no']) . '</b></div>';
             echo '<div class="actions"><a class="btn sm" href="/admin/orders/' . e((string)$o['order_no']) . '/edit">编辑</a>';
             echo '<a class="btn sm ghost" href="/order/' . e((string)$o['order_no']) . '">订单详情</a></div></div>';
@@ -2856,7 +1817,7 @@ elseif ($path === '/admin/settings') {
         if (!$navLinks) $navLinks = [['title' => '', 'url' => '']];
         foreach ($navLinks as $l) {
             echo '<div class="navrow"><input type="text" class="navt" name="nav_title[]" value="' . e($l['title']) . '" placeholder="标题，如 使用教程" maxlength="20">'
-               . '<input type="text" class="navu" name="nav_url[]" value="' . e($l['url']) . '" placeholder="https://example.com 或 /account" maxlength="300">'
+               . '<input type="text" class="navu" name="nav_url[]" value="' . e($l['url']) . '" placeholder="https://example.com 或 /query" maxlength="300">'
                . '<button type="button" class="btn ghost sm navdel" aria-label="删除"><span>×</span></button></div>';
         }
         echo '</div>';
@@ -2866,7 +1827,7 @@ elseif ($path === '/admin/settings') {
            . 'if(!box||!add)return;'
            . 'function lock(){add.disabled=box.children.length>=12;add.style.opacity=add.disabled?".45":"1";}'
            . 'function row(){var d=document.createElement("div");d.className="navrow";'
-           . 'd.innerHTML="<input type=\\"text\\" class=\\"navt\\" name=\\"nav_title[]\\" placeholder=\\"标题，如 使用教程\\" maxlength=\\"20\\"><input type=\\"text\\" class=\\"navu\\" name=\\"nav_url[]\\" placeholder=\\"https://example.com 或 /account\\" maxlength=\\"300\\"><button type=\\"button\\" class=\\"btn ghost sm navdel\\" aria-label=\\"删除\\"><span>×</span></button>";'
+           . 'd.innerHTML="<input type=\\"text\\" class=\\"navt\\" name=\\"nav_title[]\\" placeholder=\\"标题，如 使用教程\\" maxlength=\\"20\\"><input type=\\"text\\" class=\\"navu\\" name=\\"nav_url[]\\" placeholder=\\"https://example.com 或 /query\\" maxlength=\\"300\\"><button type=\\"button\\" class=\\"btn ghost sm navdel\\" aria-label=\\"删除\\"><span>×</span></button>";'
            . 'return d;}'
            . 'add.addEventListener("click",function(){if(box.children.length>=12)return;box.appendChild(row());lock();});'
            . 'box.addEventListener("click",function(e){var b=e.target.closest(".navdel");if(!b)return;var r=b.closest(".navrow");'
@@ -3128,7 +2089,6 @@ elseif ($path === '/admin/plans/new') {
             $st = db()->prepare("INSERT INTO plans (name,days,traffic_gb,price,enabled,sort,badge,descr,scope,kind) VALUES (?,?,?,?,?,?,?,?,?,?)");
             $st->execute([$vals['name'], $vals['days'], $vals['traffic_gb'], $vals['price'], $vals['enabled'], $vals['sort'],
                           $vals['badge'], $vals['descr'], $vals['scope'], $vals['kind']]);
-            plan_prices_save((int)db()->lastInsertId(), $_POST);
             flash('套餐已添加：' . $vals['name']);
             redirect('/admin/plans');
         }
@@ -3152,7 +2112,6 @@ elseif (preg_match('#^/admin/plans/(\d+)/edit$#', $path, $m)) {
             $st = db()->prepare("UPDATE plans SET name=?,days=?,traffic_gb=?,price=?,enabled=?,sort=?,badge=?,descr=?,scope=?,kind=? WHERE id=?");
             $st->execute([$vals['name'], $vals['days'], $vals['traffic_gb'], $vals['price'], $vals['enabled'], $vals['sort'],
                           $vals['badge'], $vals['descr'], $vals['scope'], $vals['kind'], $id]);
-            plan_prices_save($id, $_POST);
             flash('套餐已保存：' . $vals['name']);
             redirect('/admin/plans');
         }
@@ -3337,21 +2296,20 @@ elseif ($path === '/tutorial') {
         echo '<section class="hero" style="padding-bottom:4px"><h1>使用教程</h1>';
         echo '<p class="sub">三步搞定：下载客户端 → 导入订阅 → 一键连接</p></section>';
 
-        $dlWin  = tut_dl('Hiddify-Windows-Setup-x64.exe');
-        $dlA64  = tut_dl('Hiddify-Android-arm64.apk');
-        $dlA7   = tut_dl('Hiddify-Android-arm7.apk');
-        $dlMac  = tut_dl('Hiddify-MacOS.dmg');
+        $dlWin  = tut_dl('Hiddify-Windows-Setup-x64.exe', 'https://github.com/hiddify/hiddify-app/releases/latest/download/Hiddify-Windows-Setup-x64.exe');
+        $dlApk  = tut_dl('Hiddify-Android-universal.apk', 'https://github.com/hiddify/hiddify-app/releases/latest/download/Hiddify-Android-universal.apk');
+        $dlMac  = tut_dl('Hiddify-MacOS.dmg', 'https://github.com/hiddify/hiddify-app/releases/latest/download/Hiddify-MacOS.dmg');
+        $local  = tut_dl_local('Hiddify-Windows-Setup-x64.exe');
         echo '<section class="panel" style="margin-top:26px">';
         echo '<h2 class="tut-h2"><span class="num">1</span> 下载客户端</h2>';
         echo '<p class="muted small" style="margin:6px 0 0">选择你正在使用的设备下载安装，装好后看第 3 步导入订阅。</p>';
         echo '<div class="tutdl">';
         echo '<div class="dlcard"><div class="os">🪟 Windows</div><div class="meta">安装版 · x64 · 约 49 MB</div>'
-           . '<a class="btn" href="' . e($dlWin) . '"' . dl_attr('Hiddify-Windows-Setup-x64.exe') . '>下载 Windows 版</a></div>';
-        echo '<div class="dlcard"><div class="os">🤖 Android</div><div class="meta">arm64 · Android 7.0+ · 约 64 MB</div>'
-           . '<a class="btn" href="' . e($dlA64) . '"' . dl_attr('Hiddify-Android-arm64.apk') . '>下载安卓版</a>'
-           . '<a class="dlalt" href="' . e($dlA7) . '"' . dl_attr('Hiddify-Android-arm7.apk') . '>老机型（arm7）→</a></div>';
+           . '<a class="btn" href="' . e($dlWin) . '"' . ($local ? ' download' : ' target="_blank" rel="noopener"') . '>下载 Windows 版</a></div>';
+        echo '<div class="dlcard"><div class="os">🤖 Android</div><div class="meta">通用版 · Android 7.0+ · 约 180 MB</div>'
+           . '<a class="btn" href="' . e($dlApk) . '"' . ($local ? ' download' : ' target="_blank" rel="noopener"') . '>下载安卓版</a></div>';
         echo '<div class="dlcard"><div class="os">🍎 macOS</div><div class="meta">DMG · Intel / Apple 芯片 · 约 120 MB</div>'
-           . '<a class="btn" href="' . e($dlMac) . '"' . dl_attr('Hiddify-MacOS.dmg') . '>下载 Mac 版</a></div>';
+           . '<a class="btn" href="' . e($dlMac) . '"' . ($local ? ' download' : ' target="_blank" rel="noopener"') . '>下载 Mac 版</a></div>';
         echo '<div class="dlcard"><div class="os">📱 iPhone / iPad</div><div class="meta">App Store · 需要 iOS 15 或更高</div>'
            . '<a class="btn" href="https://apps.apple.com/us/app/hiddify-proxy-vpn/id6596777532" target="_blank" rel="noopener">前往 App Store</a></div>';
         echo '</div></section>';
@@ -3359,7 +2317,7 @@ elseif ($path === '/tutorial') {
         echo '<section class="panel" style="margin-top:18px">';
         echo '<h2 class="tut-h2"><span class="num">2</span> 拿到你的订阅链接</h2>';
         echo '<p>付款成功后，订阅链接会自动发到你下单时填写的邮箱，点开邮件里的链接即可复制。</p>';
-        echo '<p>忘了也没关系，点这里随时查：<a class="btn ghost sm" href="/account" style="margin-left:6px">我的订阅</a></p>';
+        echo '<p>忘了也没关系，点这里随时查：<a class="btn ghost sm" href="/query" style="margin-left:6px">我的订阅</a></p>';
         echo '<p class="muted small">订阅链接相当于你的账号密码，不要发给别人，泄露了请联系客服重置。</p>';
         echo '</section>';
 
@@ -3377,7 +2335,7 @@ elseif ($path === '/tutorial') {
         echo '<li>点左上角的 <b>+</b> →「从剪贴板添加」，粘贴订阅链接后保存。</li></ol>';
 
         echo '<div class="tut-os">Android</div><ol class="tut-ol">';
-        echo '<li>点上面的「下载安卓版」，安装时如果提示「未知来源」，允许本次安装即可。很老的机型装不上，就点下载按钮下面的「老机型（arm7）」。</li>';
+        echo '<li>点上面的「下载安卓版」，安装时如果提示「未知来源」，允许本次安装即可。</li>';
         echo '<li>打开 App，点右下角的 <b>+</b> →「从剪贴板导入」。</li>';
         echo '<li>粘贴订阅链接，点保存，配置会出现在首页列表。</li></ol>';
 

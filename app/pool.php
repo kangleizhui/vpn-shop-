@@ -13,25 +13,7 @@ function get_sub_by_token(string $token): ?array {
 }
 function get_sub_by_email(string $email): ?array {
     $email = strtolower(trim($email));
-    // 多订阅：优先取还在有效期内的，其次取最新的
-    $st = db()->prepare("SELECT * FROM subs WHERE LOWER(email)=?
-                         ORDER BY (CASE WHEN status='active' AND expire_at > ? THEN 0 ELSE 1 END), id DESC LIMIT 1");
-    $st->execute([$email, now()]);
-    return $st->fetch() ?: null;
-}
-
-/**
- * 找该邮箱 + 同一套餐的上一个共享池。
- * 同套餐再买 = 续费叠加；换套餐 = 新建独立订阅（多订阅支持）。
- */
-function find_prev_sub(string $email, int $planId = 0): ?array {
-    $sql  = "SELECT s.* FROM subs s JOIN orders o ON o.sub_id=s.id
-             WHERE LOWER(s.email)=? AND o.status='provisioned'";
-    $args = [strtolower(trim($email))];
-    if ($planId > 0) { $sql .= " AND o.plan_id=?"; $args[] = $planId; }
-    $sql .= " ORDER BY s.id DESC LIMIT 1";
-    $st = db()->prepare($sql);
-    $st->execute($args);
+    $st = db()->prepare("SELECT * FROM subs WHERE LOWER(email)=? ORDER BY id DESC LIMIT 1"); $st->execute([$email]);
     return $st->fetch() ?: null;
 }
 function sub_accounts(int $subId): array {
@@ -113,18 +95,6 @@ function pool_sync(int $subId, bool $enforce = true): array {
     } else {
         db()->prepare("UPDATE subs SET used_gb=?, last_sync=? WHERE id=?")->execute([$totalUsed, now(), $subId]);
     }
-    try {
-        $day = date('Y-m-d');
-        $lg = db()->prepare("SELECT id FROM traffic_log WHERE sub_id=? AND day=?");
-        $lg->execute([$subId, $day]);
-        $lid = (int)$lg->fetchColumn();
-        if ($lid > 0) {
-            db()->prepare("UPDATE traffic_log SET used_gb=MAX(used_gb,?), updated_at=? WHERE id=?")->execute([$totalUsed, now(), $lid]);
-        } else {
-            db()->prepare("INSERT INTO traffic_log (sub_id,email,day,used_gb,updated_at) VALUES (?,?,?,?,?)")
-                ->execute([$subId, (string)($sub['email'] ?? ''), $day, $totalUsed, now()]);
-        }
-    } catch (Throwable $e) {}
     foreach ($items as $it) {
         db()->prepare("UPDATE sub_accounts SET usage_gb=?, panel_used=?, last_sync=?, last_seen=? WHERE id=?")
             ->execute([$it['usage'], $it['usage'], now(), (string)$it['seen'], (int)$it['acc']['id']]);

@@ -1,8 +1,6 @@
 <?php
 declare(strict_types=1);
 
-if (function_exists('smtp_settings')) { return; }
-
 /** SMTP 配置（密码加密存储） */
 function smtp_settings(): array {
     return [

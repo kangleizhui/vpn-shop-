@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/submerge.php';
 require_once __DIR__ . '/pool.php';
-require_once __DIR__ . '/mailer.php';
 
 /* ================= 易支付 ================= */
 
@@ -192,82 +191,7 @@ function mark_paid(string $orderNo, string $tradeNo = '', string $method = ''): 
     // 原子抢占：只有把 pending 改成 paid 的那一次请求才去开通，避免重复回调重复建号
     if ($st->rowCount() === 0) return;
     $o = get_order($orderNo);
-    if ($o) {
-        // 余额充值订单：直接进余额，不开通订阅
-        if ((string)($o['type'] ?? '') === 'recharge') {
-            $st = db()->prepare("SELECT id FROM users WHERE LOWER(email)=?");
-            $st->execute([strtolower((string)$o['email'])]);
-            $uid = (int)$st->fetchColumn();
-            if ($uid > 0) {
-                db()->prepare("UPDATE users SET balance=balance+? WHERE id=?")->execute([(float)$o['amount'], $uid]);
-                db()->prepare("UPDATE orders SET status='provisioned', note='余额充值' WHERE id=?")->execute([(int)$o['id']]);
-            }
-            return;
-        }
-        // 邀请返利：被邀请人付款后，邀请人拿返佣进余额
-        $st = db()->prepare("SELECT invited_by FROM users WHERE LOWER(email)=?");
-        $st->execute([strtolower((string)$o['email'])]);
-        $inv = (int)$st->fetchColumn();
-        if ($inv > 0 && (float)$o['amount'] > 0) {
-            $rate = (float)(setting('invite_rate', '10') ?: 10);
-            $amt = round((float)$o['amount'] * $rate / 100, 2);
-            if ($amt > 0) {
-                db()->prepare("UPDATE users SET balance=balance+? WHERE id=?")->execute([$amt, $inv]);
-                db()->prepare("INSERT INTO commissions (user_id,from_email,order_no,amount,rate,created_at) VALUES (?,?,?,?,?,?)")
-                    ->execute([$inv, $o['email'], $orderNo, $amt, $rate, now()]);
-            }
-        }
-        if (!empty($o['coupon_code'])) {
-            $stc = db()->prepare("SELECT * FROM coupons WHERE code=?");
-            $stc->execute([(string)$o['coupon_code']]);
-            $c = $stc->fetch();
-            if ($c) coupon_mark_used($c, (string)$o['email'], $orderNo);
-        }
-        provision_order((int)$o['id']);
-
-        // 开通成功邮件（只发一次：mark_paid 已用原子抢占保证）
-        try {
-            $o2 = get_order($orderNo);
-            if ($o2 && (string)$o2['status'] === 'provisioned' && (string)($o2['type'] ?? '') !== 'recharge' && smtp_configured()) {
-                $link = rtrim(site_base(), '/') . '/account';
-                if (!empty($o2['sub_token'])) $link = rtrim(site_base(), '/') . '/s/' . (string)$o2['sub_token'];
-                $rows = [
-                    '套餐' => (string)$o2['plan_name'],
-                    '地区' => (string)($o2['region'] ?: '全地区'),
-                    '金额' => '¥' . money((float)$o2['amount']),
-                ];
-                if (!empty($o2['expire_at'])) $rows['到期时间'] = (string)$o2['expire_at'];
-                smtp_send((string)$o2['email'], '订单已开通 · ' . cfg('site_name', '节点商城'), notify_mail_html([
-                    'title' => '你的订阅已开通',
-                    'intro' => '付款已确认，订阅已自动开通。点击下方按钮查看订阅链接和节点信息。',
-                    'rows' => $rows,
-                    'url' => $link,
-                    'foot' => '订阅链接请勿分享给他人；如有问题请回复本邮件或在网站提交工单。',
-                ]));
-            }
-        } catch (Throwable $e) {}
-    }
-}
-
-/**
- * 同一面板账号下多笔订单的用量分配：额度小的先扣，扣完继续扣下一档。
- * 返回 [order_id => 已用 GB]。
- */
-function order_usage_alloc(array $orders, float $totalUsed): array {
-    usort($orders, function ($a, $b) {
-        $qa = (float)$a['traffic_gb']; $qb = (float)$b['traffic_gb'];
-        if ($qa != $qb) return $qa <=> $qb;
-        return (int)$a['id'] <=> (int)$b['id'];
-    });
-    $out = []; $remain = max(0.0, $totalUsed);
-    foreach ($orders as $o) {
-        $q = (float)$o['traffic_gb'];
-        if ($q <= 0) { $out[(int)$o['id']] = 0.0; continue; }
-        $take = $remain > 0 ? min($q, $remain) : 0.0;
-        $out[(int)$o['id']] = $take;
-        $remain -= $take;
-    }
-    return $out;
+    if ($o) provision_order((int)$o['id']);
 }
 
 /**
@@ -300,15 +224,11 @@ function single_effective(array $o): array {
 /* ================= 开通 ================= */
 
 /** 找该邮箱在该服务器上最近一次的有效账号 */
-function find_prev_account(string $email, int $serverId, int $planId = 0): ?array {
-    // 只有同一个套餐才续费叠加；换套餐按新账号开通
-    $sql  = "SELECT oa.* FROM order_accounts oa JOIN orders o ON o.id=oa.order_id
-             WHERE LOWER(o.email)=? AND oa.server_id=? AND o.status='provisioned' AND oa.uuid<>''";
-    $args = [strtolower($email), $serverId];
-    if ($planId > 0) { $sql .= " AND o.plan_id=?"; $args[] = $planId; }
-    $sql .= " ORDER BY oa.id DESC LIMIT 1";
-    $st = db()->prepare($sql);
-    $st->execute($args);
+function find_prev_account(string $email, int $serverId): ?array {
+    $st = db()->prepare("SELECT oa.* FROM order_accounts oa JOIN orders o ON o.id=oa.order_id
+                         WHERE LOWER(o.email)=? AND oa.server_id=? AND o.status='provisioned' AND oa.uuid<>''
+                         ORDER BY oa.id DESC LIMIT 1");
+    $st->execute([strtolower($email), $serverId]);
     return $st->fetch() ?: null;
 }
 
@@ -317,7 +237,7 @@ function provision_on_server(array $o, array $srv): array {
     $panel = HiddifyPanel::forServer($srv);
     $panel->login();
 
-    $prev = find_prev_account((string)$o['email'], (int)$srv['id'], (int)$o['plan_id']);
+    $prev = find_prev_account((string)$o['email'], (int)$srv['id']);
     if ($prev) {
         try {
             $u = $panel->getUser((string)$prev['uuid']);
@@ -383,8 +303,8 @@ function provision_pool(array $o): array {
     $servers = all_servers(true);
     if (!$servers) return ['ok' => false, 'msg' => '没有可用的服务器'];
 
-    // 1) 池：同邮箱 + 同套餐才续费叠加，换套餐新建独立订阅
-    $sub = find_prev_sub((string)$o['email'], (int)$o['plan_id']);
+    // 1) 池：同邮箱复用，续费叠加额度与天数
+    $sub = get_sub_by_email((string)$o['email']);
     if ($sub) {
         $sub = extend_sub($sub, (float)$o['traffic_gb'], (int)$o['days']);
     } else {

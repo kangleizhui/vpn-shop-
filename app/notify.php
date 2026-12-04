@@ -109,7 +109,7 @@ function notify_run(bool $dry = false): array {
     foreach ($jobs as $j) {
         if (notice_done($j['type'], $j['ref'])) { $out['skipped']++; continue; }
         $tk = (string)($j['token'] ?? '');
-        $url = $tk !== '' ? $siteUrl . '/s/' . $tk : $siteUrl . '/account';
+        $url = $tk !== '' ? $siteUrl . '/s/' . $tk : $siteUrl . '/query';
         if ($dry) { $out['preview'][] = ['type' => $j['type'], 'email' => $j['email'], 'title' => $j['title'], 'url' => $url]; continue; }
         if (!$canSend) { $out['skipped']++; continue; }
 

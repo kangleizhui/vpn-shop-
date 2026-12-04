@@ -109,7 +109,7 @@ function installer_foot(): void {
 
 installer_head('安装向导');
 echo '<div class="panel narrow">';
-echo '<h2>云商城商城 · 安装向导</h2>';
+echo '<h2>云商城 · 安装向导</h2>';
 echo '<p class="muted small">上传解压 → 访问本页 → 填数据库 → 完成。全程 1 分钟。</p>';
 
 if ($done) {
