@@ -37,7 +37,7 @@ function page_head(string $title, array $opt = []): void {
     echo '<link rel="stylesheet" href="' . tpl_asset_url($__tplId, 'theme.css', '/assets/signal.css') . '">';
     if (is_file(tpl_root() . '/' . $__tplId . '/night.css')) {
         echo '<link rel="stylesheet" href="' . tpl_asset_url($__tplId, 'night.css', '/assets/signal.css') . '">';
-        echo '<script>try{if(localStorage.getItem("dp-theme")==="night"){document.documentElement.setAttribute("data-theme","night");var __m=document.querySelector("meta[name=theme-color]");if(__m)__m.setAttribute("content","#0D0D0C");}}catch(e){}</script>';
+        echo '<script>(function(){var t=null;try{t=localStorage.getItem("dp-theme-v2")}catch(e){}if(t!=="night"&&t!=="day"){try{t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"night":"day"}catch(e){t="day"}}if(t==="night"){document.documentElement.setAttribute("data-theme","night");var m=document.querySelector("meta[name=theme-color]");if(m)m.setAttribute("content","#0D0D0C")}})();</script>';
     }
     if ($__adminArea) echo '<link rel="stylesheet" href="' . tpl_asset_url($__tplId, 'admin.css', '/assets/admin.css') . '">';
     echo '</head><body>';
@@ -1984,7 +1984,7 @@ elseif ($path === '/admin/settings') {
             if ($tid === '') $tid = 'tpl-' . substr(md5($tname . microtime()), 0, 6);
             $tdir = tpl_root() . '/' . $tid;
             if (!is_dir($tdir)) @mkdir($tdir, 0755, true);
-            foreach (['theme.css', 'theme.js', 'home.php', 'admin.css', 'night.css', 'preview.jpg', 'preview.png'] as $f) {
+            foreach (['theme.css', 'theme.js', 'home.php', 'admin.css', 'night.css', 'preview.jpg', 'preview.png', 'world.png'] as $f) {
                 $c = $zip->getFromName($base . $f);
                 if ($c !== false) @file_put_contents($tdir . '/' . $f, $c);
             }
@@ -2005,7 +2005,7 @@ elseif ($path === '/admin/settings') {
             @unlink($tdir . '/theme.zip');
             $out = new ZipArchive();
             if ($out->open($tdir . '/theme.zip', ZipArchive::CREATE | ZipArchive::OVERWRITE) === true) {
-                foreach (['template.json', 'theme.css', 'theme.js', 'home.php', 'admin.css', 'night.css', 'preview.jpg', 'preview.png'] as $f) if (is_file($tdir . '/' . $f)) $out->addFile($tdir . '/' . $f, $f);
+                foreach (['template.json', 'theme.css', 'theme.js', 'home.php', 'admin.css', 'night.css', 'preview.jpg', 'preview.png', 'world.png'] as $f) if (is_file($tdir . '/' . $f)) $out->addFile($tdir . '/' . $f, $f);
                 foreach (glob($tdir . '/fonts/*.woff2') ?: [] as $ff) $out->addFile($ff, 'fonts/' . basename($ff));
                 $out->close();
             }

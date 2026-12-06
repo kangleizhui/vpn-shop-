@@ -249,7 +249,7 @@
 
   /* 14. 夜间模式切换（localStorage 记忆，跨页面保持） */
   (function themeToggle() {
-    var KEY = 'dp-theme';
+    var KEY = 'dp-theme-v2';
     var root = document.documentElement;
     var btn = document.getElementById('themetog');
     var meta = document.querySelector('meta[name="theme-color"]');
@@ -268,9 +268,20 @@
         btn.setAttribute('aria-pressed', night ? 'true' : 'false');
       }
     }
-    var stored = 'day';
-    try { stored = localStorage.getItem(KEY) === 'night' ? 'night' : 'day'; } catch (e) {}
-    paint(root.getAttribute('data-theme') === 'night' ? 'night' : stored);
+    function explicit() {
+      try {
+        var v = localStorage.getItem(KEY);
+        return (v === 'night' || v === 'day') ? v : null;
+      } catch (e) { return null; }
+    }
+    var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    function sysMode() { return mq && mq.matches ? 'night' : 'day'; }
+    paint(root.getAttribute('data-theme') === 'night' ? 'night' : (explicit() || sysMode()));
+    if (mq) {
+      var onSys = function (e) { if (!explicit()) paint(e.matches ? 'night' : 'day'); };
+      if (mq.addEventListener) mq.addEventListener('change', onSys);
+      else if (mq.addListener) mq.addListener(onSys);
+    }
     if (btn) {
       btn.addEventListener('click', function () {
         var next = root.getAttribute('data-theme') === 'night' ? 'day' : 'night';
@@ -281,7 +292,7 @@
   })();
 
 
-  /* 15. 航线层：滚动时飞机沿着航线穿过整个页面（后台不加载） */
+  /* 15. 航线层：世界地图 + 飞机飞往不同地区（窄屏跟随镜头，回滑掉头） */
   (function flightPath() {
     if (location.pathname.indexOf('/admin') === 0) return;
     var root = document.documentElement;
@@ -304,39 +315,192 @@
 
     var ctx = cv.getContext('2d');
     var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var W = 0, H = 0, dpr = 1, samples = [], len = 1, cur = 0, tgt = 0, raf = 0, stars = [];
+    var W = 0, H = 0, dpr = 1, cur = 0, tgt = 0, raf = 0;
+    var COL = { ink: '#111110', amber: '#E4572E', night: false };
+    var mapImg = new Image(), mapReady = false, mapLayer = null;
+    var rect = { w: 0, h: 0, y: 0, zoom: false };
+    var turn = 0, turnTarget = 0;
+    var CITIES = [
+      { c: 'NRT', lat: 35.68, lon: 139.69 },
+      { c: 'HKG', lat: 22.32, lon: 114.17 },
+      { c: 'SIN', lat: 1.35, lon: 103.82 },
+      { c: 'DXB', lat: 25.25, lon: 55.36 },
+      { c: 'FRA', lat: 50.03, lon: 8.57 },
+      { c: 'LAX', lat: 33.94, lon: -118.41 }
+    ];
     var PLANE = new Path2D('M21 16v-2l-8-5V3.5A1.5 1.5 0 0 0 11.5 2 1.5 1.5 0 0 0 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z');
 
-    function bez(t, P) {
-      var u = 1 - t, a = u*u*u, b = 3*u*u*t, c = 3*u*t*t, d = t*t*t;
-      return { x: a*P[0].x + b*P[1].x + c*P[2].x + d*P[3].x,
-               y: a*P[0].y + b*P[1].y + c*P[2].y + d*P[3].y };
+    function refreshColors() {
+      var cs = getComputedStyle(root);
+      COL.ink = (cs.getPropertyValue('--ink') || '').trim() || '#111110';
+      COL.amber = (cs.getPropertyValue('--amber') || '').trim() || '#E4572E';
+      COL.night = root.getAttribute('data-theme') === 'night';
     }
 
-    function build() {
-      var mob = W < 720;
-      var P = mob
-        ? [{x:-0.18*W,y:1.00*H},{x:0.18*W,y:0.86*H},{x:0.70*W,y:0.42*H},{x:1.14*W,y:-0.05*H}]
-        : [{x:-0.10*W,y:0.99*H},{x:0.24*W,y:0.92*H},{x:0.62*W,y:0.44*H},{x:1.08*W,y:-0.06*H}];
-      samples = [];
-      var prev = null, total = 0, N = 220;
-      for (var i = 0; i <= N; i++) {
-        var pt = bez(i / N, P);
-        if (prev) total += Math.hypot(pt.x - prev.x, pt.y - prev.y);
-        samples.push({ x: pt.x, y: pt.y, d: total });
-        prev = pt;
+    /* 横屏铺满宽度；竖屏按高度铺满 + 横向跟随飞机 */
+    function metrics() {
+      var wide = W >= H * 1.05;
+      if (wide) {
+        var mw = W;
+        var mh = mw * 0.5;
+        return { w: mw, h: mh, y: (H - mh) / 2, zoom: false };
       }
-      len = Math.max(1, total);
-      stars = [];
-      var seed = 7;
-      for (var k = 0; k < 46; k++) {
-        seed = (seed * 16807) % 2147483647;
-        var sx = (seed % 1000) / 1000 * W;
-        seed = (seed * 16807) % 2147483647;
-        var sy = (seed % 1000) / 1000 * H;
-        seed = (seed * 16807) % 2147483647;
-        stars.push({ x: sx, y: sy, r: 0.5 + (seed % 100) / 100 * 1.1 });
+      var mh2 = H;
+      var mw2 = mh2 * 2;
+      return { w: mw2, h: mh2, y: 0, zoom: true };
+    }
+
+    function proj(c) {
+      return {
+        x: (c.lon + 180) / 360 * rect.w,
+        y: (90 - c.lat) / 180 * rect.h + rect.y,
+        c: c.c
+      };
+    }
+
+    function ctrl(a, b) {
+      var d = Math.hypot(b.x - a.x, b.y - a.y);
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - d * 0.12 };
+    }
+    function at(a, b, t) {
+      var c = ctrl(a, b), u = 1 - t;
+      return {
+        x: u * u * a.x + 2 * u * t * c.x + t * t * b.x,
+        y: u * u * a.y + 2 * u * t * c.y + t * t * b.y,
+        tx: 2 * u * (c.x - a.x) + 2 * t * (b.x - c.x),
+        ty: 2 * u * (c.y - a.y) + 2 * t * (b.y - c.y)
+      };
+    }
+
+    function buildMap() {
+      if (!mapReady || !W) return;
+      rect = metrics();
+      var tmp = document.createElement('canvas');
+      tmp.width = 1000; tmp.height = 500;
+      var tc = tmp.getContext('2d');
+      tc.drawImage(mapImg, 0, 0, 1000, 500);
+      var d;
+      try { d = tc.getImageData(0, 0, 1000, 500).data; } catch (e) { return; }
+      var off = document.createElement('canvas');
+      off.width = Math.round(rect.w * dpr); off.height = Math.round(rect.h * dpr);
+      var oc = off.getContext('2d');
+      oc.setTransform(dpr, 0, 0, dpr, 0, 0);
+      oc.fillStyle = COL.night ? 'rgba(243,240,231,' + (rect.h > H * 0.9 ? '.24' : '.30') + ')' : 'rgba(17,17,16,' + (rect.h > H * 0.9 ? '.20' : '.26') + ')';
+      var step = W < 720 ? 4 : 5;
+      for (var y = 0; y < rect.h; y += step) {
+        var sy = Math.min(499, Math.floor(y / rect.h * 500));
+        for (var x = 0; x < rect.w; x += step) {
+          var sx = Math.min(999, Math.floor(x / rect.w * 1000));
+          if (d[(sy * 1000 + sx) * 4] > 128) oc.fillRect(x, y, 1.8, 1.8);
+        }
       }
+      mapLayer = off;
+    }
+
+    function drawPlane(x, y, ang, s, color) {
+      ctx.save();
+      ctx.translate(x, y); ctx.rotate(ang + Math.PI / 2); ctx.scale(s, s); ctx.translate(-12, -12);
+      ctx.fillStyle = color; ctx.fill(PLANE);
+      ctx.restore();
+    }
+
+    function label(txt, x, y, color) {
+      if (x < -30 || x > W + 30) return;
+      ctx.save();
+      ctx.font = '500 11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+      ctx.fillStyle = color;
+      ctx.fillText(txt, x, y);
+      ctx.restore();
+    }
+
+    function draw(p) {
+      ctx.clearRect(0, 0, W, H);
+      var night = COL.night, amber = COL.amber;
+      root.style.setProperty('--dp-p', p.toFixed(4));
+      if (!mapReady || !mapLayer) return;
+
+      var pts = CITIES.map(proj);
+      var segs = pts.length - 1;
+      var t = 0.03 + 0.94 * p;
+      var ft = t * segs;
+      var si = Math.max(0, Math.min(segs - 1, Math.floor(ft)));
+      var lt = Math.max(0, Math.min(1, ft - si));
+      var pos = at(pts[si], pts[si + 1], lt);
+
+      /* 窄屏：镜头跟着飞机走 */
+      var ox = 0;
+      if (rect.zoom) {
+        ox = W * 0.5 - pos.x;
+        ox = Math.max(W - rect.w, Math.min(0, ox));
+      }
+
+      var top = Math.max(0, rect.y);
+      var vh = Math.max(1, Math.min(H, rect.y + rect.h) - top);
+      ctx.drawImage(mapLayer, (-ox) * dpr, (top - rect.y) * dpr, W * dpr, vh * dpr, 0, top, W, vh);
+      ctx.save();
+      ctx.translate(ox, 0);
+
+      /* 已飞过 */
+      ctx.save();
+      ctx.strokeStyle = amber; ctx.lineWidth = 1; ctx.globalAlpha = night ? 0.20 : 0.16;
+      for (var i = 0; i < si; i++) {
+        var A = pts[i], B = pts[i + 1], C = ctrl(A, B);
+        ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.quadraticCurveTo(C.x, C.y, B.x, B.y); ctx.stroke();
+      }
+      ctx.restore();
+
+      /* 当前航段 */
+      var a = pts[si], b = pts[si + 1];
+      ctx.save();
+      ctx.strokeStyle = amber; ctx.lineWidth = 1.4; ctx.globalAlpha = night ? 0.60 : 0.52;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      for (var k = 0; k <= 26; k++) {
+        var q = at(a, b, lt * k / 26);
+        if (k === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      /* 城市 */
+      var dotCol = night ? 'rgba(243,240,231,.45)' : 'rgba(17,17,16,.40)';
+      ctx.save(); ctx.fillStyle = dotCol;
+      for (var j = 0; j < pts.length; j++) { ctx.beginPath(); ctx.arc(pts[j].x, pts[j].y, 2, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+      label(a.c, a.x + 8, a.y + 4, night ? 'rgba(243,240,231,.55)' : 'rgba(17,17,16,.50)');
+      label(b.c, b.x + 8, b.y + 4, night ? 'rgba(243,240,231,.70)' : 'rgba(17,17,16,.66)');
+
+      /* 飞机：回滑时掉头 */
+      var ang = Math.atan2(pos.ty, pos.tx) + turn;
+      var scale = W < 720 ? 0.82 : 0.95;
+      var g = ctx.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, 30 * scale);
+      g.addColorStop(0, night ? 'rgba(95,198,245,.28)' : 'rgba(228,87,46,.20)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(pos.x, pos.y, 30 * scale, 0, Math.PI * 2); ctx.fill();
+      drawPlane(pos.x, pos.y, ang, scale, night ? '#F2703F' : '#E4572E');
+      cv.setAttribute('data-dir', turn > Math.PI / 2 ? 'back' : 'fwd');
+      ctx.restore();
+    }
+
+    function tick() {
+      raf = 0;
+      cur += (tgt - cur) * 0.16;
+      if (Math.abs(tgt - cur) < 0.0008) cur = tgt;
+      turn += (turnTarget - turn) * 0.16;
+      draw(cur);
+      if (cur !== tgt || Math.abs(turnTarget - turn) > 0.01) raf = requestAnimationFrame(tick);
+    }
+    function progress() {
+      var max = document.documentElement.scrollHeight - window.innerHeight;
+      return max > 0 ? Math.max(0, Math.min(1, window.scrollY / max)) : 0;
+    }
+    function onScroll() {
+      var p = progress();
+      if (p > tgt + 0.0004) turnTarget = 0;
+      else if (p < tgt - 0.0004) turnTarget = Math.PI;
+      tgt = p;
+      if (!raf) raf = requestAnimationFrame(tick);
     }
 
     function resize() {
@@ -345,117 +509,18 @@
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
       cv.style.width = W + 'px'; cv.style.height = H + 'px';
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      build();
+      refreshColors();
+      buildMap();
       draw(cur);
     }
 
-    function at(d) {
-      if (d <= 0) return samples[0];
-      if (d >= len) return samples[samples.length - 1];
-      var lo = 0, hi = samples.length - 1;
-      while (lo < hi) { var m = (lo + hi) >> 1; if (samples[m].d < d) lo = m + 1; else hi = m; }
-      return samples[lo];
-    }
+    var __sc = document.querySelector('script[src*="theme.js"]');
+    var __base = __sc ? __sc.src.replace(/[^\/]*$/, '') : '';
+    mapImg.onload = function () { mapReady = true; buildMap(); draw(cur); };
+    mapImg.onerror = function () { mapReady = false; };
+    mapImg.src = __base + 'world.png';
 
-    function drawPlane(x, y, ang, s, color) {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(ang + Math.PI / 2);
-      ctx.scale(s, s);
-      ctx.translate(-12, -12);
-      ctx.fillStyle = color;
-      ctx.fill(PLANE);
-      ctx.restore();
-    }
-
-    function draw(p) {
-      if (!samples.length) return;
-      ctx.clearRect(0, 0, W, H);
-      var css = getComputedStyle(root);
-      var ink = (css.getPropertyValue('--ink') || '').trim() || '#111110';
-      var amber = (css.getPropertyValue('--amber') || '').trim() || '#E4572E';
-      var night = root.getAttribute('data-theme') === 'night';
-      root.style.setProperty('--dp-p', p.toFixed(4));
-
-      if (night) {
-        ctx.save();
-        ctx.fillStyle = 'rgba(243,240,231,' + (0.10 + p * 0.45) + ')';
-        for (var k = 0; k < stars.length; k++) {
-          ctx.beginPath();
-          ctx.arc(stars[k].x, stars[k].y, stars[k].r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
-      }
-
-      /* 整条航线：淡虚线 */
-      ctx.save();
-      ctx.globalAlpha = night ? 0.16 : 0.12;
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([2, 7]);
-      ctx.beginPath();
-      ctx.moveTo(samples[0].x, samples[0].y);
-      for (var i = 1; i < samples.length; i++) ctx.lineTo(samples[i].x, samples[i].y);
-      ctx.stroke();
-      ctx.restore();
-
-      /* 飞行进度映射：起步就让飞机在画面内 */
-      var q = 0.14 + 0.82 * p;
-      var d = len * q;
-
-      /* 已飞过的航迹 */
-      ctx.save();
-      ctx.globalAlpha = night ? 0.60 : 0.52;
-      ctx.strokeStyle = amber;
-      ctx.lineWidth = 1.4;
-      ctx.setLineDash([4, 6]);
-      ctx.beginPath();
-      ctx.moveTo(samples[0].x, samples[0].y);
-      for (var j = 1; j < samples.length; j++) {
-        if (samples[j].d > d) break;
-        ctx.lineTo(samples[j].x, samples[j].y);
-      }
-      var end = at(d);
-      ctx.lineTo(end.x, end.y);
-      ctx.stroke();
-      ctx.restore();
-
-      var pt = at(d);
-      var a1 = at(Math.min(len, d + 2));
-      var a0 = at(Math.max(0, d - 2));
-      var ang = Math.atan2(a1.y - a0.y, a1.x - a0.x);
-      var scale = W < 720 ? 0.78 : 0.95;
-
-      var g = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, 30 * scale);
-      g.addColorStop(0, night ? 'rgba(95,198,245,.30)' : 'rgba(228,87,46,.22)');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 30 * scale, 0, Math.PI * 2);
-      ctx.fill();
-
-      drawPlane(pt.x, pt.y, ang, scale, night ? '#F2703F' : '#E4572E');
-    }
-
-    function tick() {
-      raf = 0;
-      cur += (tgt - cur) * 0.16;
-      if (Math.abs(tgt - cur) < 0.0008) cur = tgt;
-      draw(cur);
-      if (cur !== tgt) raf = requestAnimationFrame(tick);
-    }
-
-    function progress() {
-      var max = document.documentElement.scrollHeight - window.innerHeight;
-      return max > 0 ? Math.max(0, Math.min(1, window.scrollY / max)) : 0;
-    }
-
-    function onScroll() {
-      tgt = progress();
-      if (!raf) raf = requestAnimationFrame(tick);
-    }
-
+    refreshColors();
     resize();
     cur = tgt = progress();
     draw(cur);
@@ -464,10 +529,9 @@
       window.addEventListener('scroll', onScroll, { passive: true });
       window.addEventListener('resize', function () { resize(); tgt = progress(); }, { passive: true });
       if (window.MutationObserver) {
-        new MutationObserver(function () { draw(cur); })
+        new MutationObserver(function () { refreshColors(); buildMap(); draw(cur); })
           .observe(root, { attributes: true, attributeFilter: ['data-theme'] });
       }
     }
   })();
-
-})();
+  })();
