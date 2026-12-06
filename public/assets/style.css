@@ -734,7 +734,7 @@ a,button,.nsel-btn{-webkit-tap-highlight-color:var(--accent-16)}
   min-width:15px;max-width:15px;margin:0;padding:0;accent-color:var(--u-sel)}
 .updch .updch-opt:has(input:checked){border-color:var(--u-sel);box-shadow:inset 0 0 0 1px var(--u-sel)}
 .updch .updch-n{font-size:13px;line-height:1.3;color:var(--u-fg)!important}
-.updch .updch-r{font-size:10.5px;line-height:1.4;color:var(--u-dim)!important;
+.updch .updch-r{font-size:11px;line-height:1.4;color:var(--u-dim)!important;
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .updch .updch-note{grid-column:1/-1;margin:0;font-size:11.5px;line-height:1.6;color:var(--u-dim)!important}
 @media (max-width:600px){
@@ -746,5 +746,5 @@ a,button,.nsel-btn{-webkit-tap-highlight-color:var(--accent-16)}
   .updch .updch-opt{padding:10px 10px 10px 34px}
   .updch .updch-opt input{left:11px;width:14px;height:14px;min-width:14px;max-width:14px}
   .updch .updch-n{font-size:12.5px}
-  .updch .updch-r{font-size:10px}
+  .updch .updch-r{font-size:11px}
 }

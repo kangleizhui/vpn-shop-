@@ -1988,6 +1988,16 @@ elseif ($path === '/admin/settings') {
                 $c = $zip->getFromName($base . $f);
                 if ($c !== false) @file_put_contents($tdir . '/' . $f, $c);
             }
+            // 模板自带的字体目录
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $n = str_replace('\\', '/', (string)$zip->getNameIndex($i));
+                $rel = $base !== '' ? substr($n, strlen($base)) : $n;
+                if (preg_match('#^fonts/[A-Za-z0-9_.\-]+\.woff2$#', $rel)) {
+                    if (!is_dir($tdir . '/fonts')) @mkdir($tdir . '/fonts', 0755, true);
+                    $c = $zip->getFromName($n);
+                    if ($c !== false) @file_put_contents($tdir . '/' . $rel, $c);
+                }
+            }
             $meta['name'] = $tname;
             $meta['desc'] = (string)($meta['desc'] ?? '');
             $meta['version'] = (string)($meta['version'] ?? '1.0.0');
@@ -1996,6 +2006,7 @@ elseif ($path === '/admin/settings') {
             $out = new ZipArchive();
             if ($out->open($tdir . '/theme.zip', ZipArchive::CREATE | ZipArchive::OVERWRITE) === true) {
                 foreach (['template.json', 'theme.css', 'theme.js', 'home.php', 'admin.css', 'night.css', 'preview.jpg', 'preview.png'] as $f) if (is_file($tdir . '/' . $f)) $out->addFile($tdir . '/' . $f, $f);
+                foreach (glob($tdir . '/fonts/*.woff2') ?: [] as $ff) $out->addFile($ff, 'fonts/' . basename($ff));
                 $out->close();
             }
             @chmod($tdir, 0755);
@@ -2413,9 +2424,9 @@ elseif ($path === '/admin/settings') {
             . '<p class="updch-t">更新通道</p>'
             . '<div class="updch-opts">'
             . '<label class="updch-opt"><input type="radio" name="channel" value="stable"' . ($uch === 'stable' ? ' checked' : '') . '>'
-            . '<span class="updch-n">稳定版</span><span class="updch-r">vpn-shop-</span></label>'
+            . '<span class="updch-n">稳定版</span><span class="updch-r">' . e(basename(UPDATE_REPO_STABLE)) . '</span></label>'
             . '<label class="updch-opt"><input type="radio" name="channel" value="beta"' . ($uch === 'beta' ? ' checked' : '') . '>'
-            . '<span class="updch-n">测试版</span><span class="updch-r">vpn-shop-wzb</span></label>'
+            . '<span class="updch-n">测试版</span><span class="updch-r">' . e(basename(UPDATE_REPO_BETA)) . '</span></label>'
             . '</div>'
             . '<button class="btn ghost updch-btn" type="submit">切换通道</button>'
             . '<p class="updch-note">稳定版只收验证过的改动；测试版功能最新，可能带尚未验证的改动。切换后需重新检查更新。</p>'

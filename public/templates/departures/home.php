@@ -41,7 +41,6 @@ $arw   = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-widt
 
 <section class="dp-sec" id="routes">
   <div class="dp-sec-hd">
-    <span class="no">01</span>
     <h2>航线 / ROUTES</h2>
     <p>从链路到客户端，每一段都为稳定让路。没有花哨的开关，只有一直在线的连接。</p>
   </div>
@@ -67,7 +66,6 @@ $arw   = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-widt
 <span id="plans" class="dp-anchor" aria-hidden="true"></span>
 <section class="dp-sec" id="fares">
   <div class="dp-sec-hd">
-    <span class="no">02</span>
     <h2>票价 / FARES</h2>
     <p>一张票，一段旅程。按行李额与有效期选择，付款后即刻出票。</p>
   </div>
@@ -96,7 +94,6 @@ $arw   = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-widt
 
 <section class="dp-sec" id="boarding">
   <div class="dp-sec-hd">
-    <span class="no">03</span>
     <h2>登机 / BOARDING</h2>
     <p>三步之内完成。全程自动，不需要等人工。</p>
   </div>

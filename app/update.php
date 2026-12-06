@@ -10,7 +10,7 @@ declare(strict_types=1);
  *  - 只认固定的仓库地址，避免被改成任意来源
  */
 
-const UPDATE_REPO_STABLE = 'kangleizhui/vpn-shop-';       // 稳定版
+const UPDATE_REPO_STABLE = 'kangleizhui/vpn-shop';       // 稳定版
 const UPDATE_REPO_BETA   = 'kangleizhui/vpn-shop-wzb';   // 测试版
 const UPDATE_BRANCH    = 'main';
 const UPDATE_CACHE_TTL = 300;   // 检查结果缓存 5 分钟

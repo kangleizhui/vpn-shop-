@@ -83,7 +83,7 @@ html[data-theme="night"] .tplprev img{filter:none}
 /* 夜间切换按钮 */
 .themetog{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 13px;
   border:1px solid var(--line-soft);background:transparent;color:var(--ink-2);
-  font-family:var(--mono);font-size:9px;letter-spacing:.12em;text-transform:uppercase;
+  font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;
   cursor:pointer;border-radius:0;transition:color .25s,border-color .25s,background .25s}
 .themetog:hover{color:var(--ink);border-color:var(--ink)}
 .themetog .t-ico{font-size:13px;line-height:1;font-style:normal}
@@ -94,7 +94,7 @@ html[data-theme="night"] .tplprev img{filter:none}
 html[data-theme="night"] .dp-board,
 html[data-theme="night"] .dp-cta{background:#000;color:var(--ink)}
 html[data-theme="night"] .dp-row .dest{color:var(--ink)}
-html[data-theme="night"] .dp-row .dest i{color:rgba(243,240,231,.56)}
+html[data-theme="night"] .dp-row .dest i{color:rgba(243,240,231,.72)}
 html[data-theme="night"] .dp-board-hd{color:rgba(243,240,231,.56);border-bottom-color:rgba(243,240,231,.18)}
 html[data-theme="night"] .dp-board .no{color:var(--amber)}
 html[data-theme="night"] .dp-cta h2{color:var(--ink)}
@@ -106,7 +106,7 @@ html[data-theme="night"] .dp-btn.dark:hover{background-color:var(--amber);border
 /* 琥珀信息带：夜间文字必须回到深色 */
 html[data-theme="night"] .dp-info,
 html[data-theme="night"] .dp-info-row{color:#0D0D0C}
-html[data-theme="night"] .dp-info-row span{color:rgba(13,13,12,.66)}
+html[data-theme="night"] .dp-info-row span{color:rgba(13,13,12,.82)}
 html[data-theme="night"] .dp-info-row>div{border-right-color:rgba(13,13,12,.20)}
 /* 登机牌上的琥珀小标签 */
 html[data-theme="night"] .tk-title i{color:#0D0D0C}
@@ -116,3 +116,11 @@ html[data-theme="night"] .sitefoot a,
 html[data-theme="night"] .footbrand span{color:var(--ink-2)}
 html[data-theme="night"] .sitefoot a:hover{color:var(--ink)}
 html[data-theme="night"] .footnote{color:var(--ink-3)}
+
+/* 航线层（夜间） */
+html[data-theme="night"].dp-flight-ready{background:#0D0D0C}
+html[data-theme="night"].dp-flight-ready body{background:transparent}
+html[data-theme="night"] .dp-wash-a{background:linear-gradient(180deg,rgba(242,112,63,.05) 0%,transparent 40%)}
+html[data-theme="night"] .dp-wash-b{background:linear-gradient(180deg,rgba(95,198,245,.12) 0%,rgba(95,198,245,.03) 40%,transparent 62%)}
+html[data-theme="night"] .dp-cloud{background:radial-gradient(closest-side,rgba(150,210,245,.10),rgba(150,210,245,0))}
+html[data-theme="night"] .dp-sun{background:radial-gradient(closest-side,rgba(95,198,245,.12),rgba(95,198,245,0))}
