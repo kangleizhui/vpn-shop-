@@ -203,9 +203,10 @@ main.wrap{max-width:var(--shell);margin:0 auto;padding:120px var(--pad) 110px}
 .tk-foot .go{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--line-soft);transition:background .3s,border-color .3s,transform .3s}
 .tk-foot .go svg{width:14px;height:14px}
 .dp-ticket:hover .tk-foot .go{background:var(--amber);border-color:var(--amber);transform:rotate(-45deg)}
-.tk-code{height:30px;margin:0 20px 16px;opacity:.8;
-  background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 5px,var(--ink) 5px 6px,transparent 6px 11px)}
-.dp-ticket:hover .tk-code{opacity:1;background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 5px,var(--amber) 5px 6px,transparent 6px 11px)}
+.tk-code{height:30px;margin:0 20px 16px;opacity:.8;background-repeat:repeat-x;background-size:11px 30px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='30'%3E%3Crect width='2' height='30' fill='%23111110'/%3E%3Crect x='5' width='1' height='30' fill='%23111110'/%3E%3C/svg%3E")}
+html[data-theme="night"] .tk-code{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='30'%3E%3Crect width='2' height='30' fill='%23F3F0E7'/%3E%3Crect x='5' width='1' height='30' fill='%23F3F0E7'/%3E%3C/svg%3E")}
+.dp-ticket:hover .tk-code{opacity:1}
 .dp-fine{margin:22px 0 0;font-size:12px;color:var(--ink-3)}
 
 /* steps */
@@ -430,14 +431,44 @@ body.out{opacity:0;transition:opacity .16s}
 .dp-btn.dark:hover{color:#0D0D0C !important;-webkit-text-fill-color:#0D0D0C !important}
 
 /* ===== QQ/X5 内置浏览器：其夜间模式会把深色文字重映射成浅灰，改用深橙底+浅字保证可读 ===== */
-html.ua-qq[data-theme="night"] .dp-info{background:#C2410C !important;border-bottom-color:rgba(239,234,224,.16) !important}
-html.ua-qq[data-theme="night"] .dp-info-row>div{border-right-color:rgba(239,234,224,.18) !important}
-html.ua-qq[data-theme="night"] .dp-info-row b{color:#EFEAE0 !important;-webkit-text-fill-color:#EFEAE0 !important}
-html.ua-qq[data-theme="night"] .dp-info-row span{color:rgba(239,234,224,.80) !important;-webkit-text-fill-color:rgba(239,234,224,.80) !important}
-html.ua-qq[data-theme="night"] .dp-btn.dark{background:#C2410C !important;border-color:#C2410C !important;color:#EFEAE0 !important;-webkit-text-fill-color:#EFEAE0 !important}
-html.ua-qq[data-theme="night"] .dp-btn.dark:hover{background:#C2410C !important;color:#EFEAE0 !important}
-html.ua-qq[data-theme="night"] .tk-title i{background:#C2410C !important;color:#EFEAE0 !important;-webkit-text-fill-color:#EFEAE0 !important}
+html.ua-qq[data-theme="night"] .dp-info{background:#C2410C !important;border-bottom-color:rgba(227,221,206,.16) !important}
+html.ua-qq[data-theme="night"] .dp-info-row>div{border-right-color:rgba(227,221,206,.18) !important}
+html.ua-qq[data-theme="night"] .dp-info-row b{color:#E3DDCE !important;-webkit-text-fill-color:#E3DDCE !important}
+html.ua-qq[data-theme="night"] .dp-info-row span{color:rgba(227,221,206,.86) !important;-webkit-text-fill-color:rgba(227,221,206,.86) !important}
+html.ua-qq[data-theme="night"] .dp-btn.dark{background:#C2410C !important;border-color:#C2410C !important;color:#E3DDCE !important;-webkit-text-fill-color:#E3DDCE !important}
+html.ua-qq[data-theme="night"] .dp-btn.dark:hover{background:#C2410C !important;color:#E3DDCE !important}
+html.ua-qq[data-theme="night"] .tk-title i{background:#C2410C !important;color:#E3DDCE !important;-webkit-text-fill-color:#E3DDCE !important}
 html.ua-qq[data-theme="night"] .regionpick .pick.is-on,
-html.ua-qq[data-theme="night"] .regionpick .pick:has(input:checked){background:#C2410C !important;border-color:#C2410C !important;color:#EFEAE0 !important;-webkit-text-fill-color:#EFEAE0 !important}
+html.ua-qq[data-theme="night"] .regionpick .pick:has(input:checked){background:#C2410C !important;border-color:#C2410C !important;color:#E3DDCE !important;-webkit-text-fill-color:#E3DDCE !important}
 html.ua-qq[data-theme="night"] .regionpick .pick.is-on em,
-html.ua-qq[data-theme="night"] .regionpick .pick:has(input:checked) em{color:rgba(239,234,224,.80) !important;-webkit-text-fill-color:rgba(239,234,224,.80) !important}
+html.ua-qq[data-theme="night"] .regionpick .pick:has(input:checked) em{color:rgba(227,221,206,.86) !important;-webkit-text-fill-color:rgba(227,221,206,.86) !important}
+html.ua-qq[data-theme="night"] .qrbox{background:#FFFFFF !important}
+html.ua-qq[data-theme="night"] .dp-ticket:hover .tk-foot .go{background:#C2410C !important;border-color:#C2410C !important;color:#E3DDCE !important;-webkit-text-fill-color:#E3DDCE !important}
+
+/* 触摸端：把 :hover 的橙色反馈同步到 :active（QQ/微信等内置浏览器没有 hover） */
+.dp-ticket:active .tk-code{opacity:1}
+.drawer>a:active{background:var(--amber);color:#0D0D0C}
+.dp-step-link:active{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.regionpick .pick:active{border-color:var(--amber)}
+.footlinks a:active{color:var(--amber)}
+@media(max-width:600px){
+  .dp-ticket:active{transform:scale(.985)}
+}
+
+/* 触摸反馈：点按瞬间就是橙色高亮，而不是安卓默认的灰块 */
+.dp-btn,.btn,.btnx,.dp-step-link,.drawer>a,.regionpick .pick,.footlinks a{-webkit-tap-highlight-color:rgba(242,112,63,.22)}
+.dp-ticket{-webkit-tap-highlight-color:transparent}
+
+/* 条码：悬停/按下时橙色从左到右扫过 */
+.tk-code{position:relative;overflow:hidden}
+.tk-code::after{content:"";position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='30'%3E%3Crect width='2' height='30' fill='%23111110'/%3E%3Crect x='5' width='1' height='30' fill='%23E4572E'/%3E%3C/svg%3E");background-repeat:repeat-x;background-size:11px 30px;
+  -webkit-clip-path:inset(0 100% 0 0);clip-path:inset(0 100% 0 0);
+  -webkit-transition:-webkit-clip-path .32s linear;transition:clip-path .32s linear}
+.dp-ticket:hover .tk-code::after,.dp-ticket:active .tk-code::after{-webkit-clip-path:inset(0 0 0 0);clip-path:inset(0 0 0 0)}
+html[data-theme="night"] .tk-code::after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='30'%3E%3Crect width='2' height='30' fill='%23F3F0E7'/%3E%3Crect x='5' width='1' height='30' fill='%23F2703F'/%3E%3C/svg%3E")}
+
+/* QQ 内置浏览器：右上角两个按钮外框更明显 */
+html.ua-qq[data-theme="night"] .themetog,
+html.ua-qq[data-theme="night"] .menubtn{border-color:rgba(243,240,231,.55) !important;background:rgba(243,240,231,.07) !important;color:#F3F0E7 !important}
+html.ua-qq[data-theme="night"] .themetog:hover{border-color:rgba(243,240,231,.8) !important}
