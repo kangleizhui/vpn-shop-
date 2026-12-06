@@ -101,11 +101,11 @@ a{color:inherit;text-decoration:none}
 /* drawer */
 .mask{position:fixed;inset:0;z-index:70;background:rgba(17,17,16,.32);opacity:0;pointer-events:none;transition:opacity .35s}
 .mask.on{opacity:1;pointer-events:auto}
-.drawer{position:fixed;top:0;right:0;bottom:0;width:350px;max-width:88vw;z-index:75;background:var(--paper);
+.drawer{position:fixed;top:0;right:0;bottom:0;width:350px;max-width:84vw;z-index:75;background:var(--paper);
   border-left:1px solid var(--line);transform:translateX(101%);transition:transform .5s var(--ease);overflow:auto}
 .drawer.on{transform:none}
-.drawerhd{padding:24px 24px 16px;font-family:var(--mono);font-size:11px;letter-spacing:.32em;color:var(--amber);border-bottom:1px solid var(--line-soft)}
-.drawer>a{display:flex;align-items:center;justify-content:space-between;padding:16px 24px;font-size:15px;border-bottom:1px solid var(--line-faint);transition:background .25s}
+.drawerhd{padding:24px 28px 16px;font-family:var(--mono);font-size:11px;letter-spacing:.32em;color:var(--amber);border-bottom:1px solid var(--line-soft)}
+.drawer>a{display:flex;align-items:center;justify-content:space-between;padding:16px 28px;font-size:15px;border-bottom:1px solid var(--line-faint);transition:background .25s}
 .drawer>a::after{content:'→';color:var(--ink-3);opacity:0;transform:translateX(-6px);transition:.25s}
 .drawer>a:hover{background:var(--amber)}
 .drawer>a:hover::after{opacity:1;transform:none;color:var(--ink)}
@@ -468,7 +468,28 @@ html.ua-qq[data-theme="night"] .dp-ticket:hover .tk-foot .go{background:#C2410C 
 .dp-ticket:hover .tk-code::after,.dp-ticket:active .tk-code::after{-webkit-clip-path:inset(0 0 0 0);clip-path:inset(0 0 0 0)}
 html[data-theme="night"] .tk-code::after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='30'%3E%3Crect width='2' height='30' fill='%23F3F0E7'/%3E%3Crect x='5' width='1' height='30' fill='%23F2703F'/%3E%3C/svg%3E")}
 
-/* QQ 内置浏览器：右上角两个按钮外框更明显 */
+/* QQ 内置浏览器：右上角按钮——外框增强 + 图标改成 SVG 图片（内核不会重着色） */
 html.ua-qq[data-theme="night"] .themetog,
-html.ua-qq[data-theme="night"] .menubtn{border-color:rgba(243,240,231,.55) !important;background:rgba(243,240,231,.07) !important;color:#F3F0E7 !important}
+html.ua-qq[data-theme="night"] .menubtn{border-color:rgba(243,240,231,.55) !important;background-color:rgba(243,240,231,.07) !important;color:#F3F0E7 !important}
 html.ua-qq[data-theme="night"] .themetog:hover{border-color:rgba(243,240,231,.8) !important}
+html.ua-qq .menubtn{background-repeat:no-repeat;background-position:center;background-size:20px 14px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='14'%3E%3Cg fill='%23111110'%3E%3Crect width='20' height='1.6' rx='0.8'/%3E%3Crect y='6.2' width='20' height='1.6' rx='0.8'/%3E%3Crect y='12.4' width='20' height='1.6' rx='0.8'/%3E%3C/g%3E%3C/svg%3E")}
+html.ua-qq .menubtn i{display:none !important}
+html.ua-qq .menubtn[aria-expanded="true"]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='14'%3E%3Cg stroke='%23111110' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M2 1.5 L18 12.5'/%3E%3Cpath d='M18 1.5 L2 12.5'/%3E%3C/g%3E%3C/svg%3E")}
+html.ua-qq[data-theme="night"] .menubtn{background-color:#111110 !important;border-color:rgba(243,240,231,.55) !important;
+  background-size:20px 14px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='14'%3E%3Cg fill='%23FFFFFF'%3E%3Crect width='20' height='1.6' rx='0.8'/%3E%3Crect y='6.2' width='20' height='1.6' rx='0.8'/%3E%3Crect y='12.4' width='20' height='1.6' rx='0.8'/%3E%3C/g%3E%3C/svg%3E") !important}
+html.ua-qq[data-theme="night"] .menubtn[aria-expanded="true"]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='14'%3E%3Cg stroke='%23FFFFFF' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M2 1.5 L18 12.5'/%3E%3Cpath d='M18 1.5 L2 12.5'/%3E%3C/g%3E%3C/svg%3E") !important}
+
+/* 主题切换图标：改成 SVG，避免各浏览器把 ☀/☾ 渲染成不同字形 */
+.t-ico{display:inline-block;width:15px;height:15px;font-size:0 !important;line-height:0;
+  background-repeat:no-repeat;background-position:center;background-size:15px 15px}
+html[data-theme="night"] .t-ico{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='4.6' fill='%23F5B23E'/%3E%3Cg stroke='%23F5B23E' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M12 1.6v3'/%3E%3Cpath d='M12 19.4v3'/%3E%3Cpath d='M1.6 12h3'/%3E%3Cpath d='M19.4 12h3'/%3E%3Cpath d='M4.6 4.6l2.1 2.1'/%3E%3Cpath d='M17.3 17.3l2.1 2.1'/%3E%3Cpath d='M19.4 4.6l-2.1 2.1'/%3E%3Cpath d='M6.7 17.3l-2.1 2.1'/%3E%3C/g%3E%3C/svg%3E")}
+html:not([data-theme="night"]) .t-ico{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24'%3E%3Cpath d='M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z' fill='none' stroke='%23111110' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E")}
+
+/* 移动端抽屉：贴右侧，文字右对齐，右手拇指够得着 */
+@media(max-width:900px){
+  .drawer{width:33vw;min-width:110px}
+  .drawerhd{text-align:left;padding-left:14px;padding-right:14px}
+  .drawer>a{justify-content:flex-start;text-align:left;padding-left:14px;padding-right:14px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .drawer>a::after{display:none}
+}
