@@ -10,7 +10,7 @@ declare(strict_types=1);
  *  - 只认固定的仓库地址，避免被改成任意来源
  */
 
-const UPDATE_REPO      = 'kangleizhui/vpn-shop';
+const UPDATE_REPO      = 'kangleizhui/vpn-shop-';
 const UPDATE_BRANCH    = 'main';
 const UPDATE_CACHE_TTL = 300;   // 检查结果缓存 5 分钟
 const UPDATE_SKIP      = ['app/config.php', 'data', '.git'];

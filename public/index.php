@@ -19,21 +19,38 @@ if ($path === '') $path = '/';
 /* ================= 视图 ================= */
 
 
-function page_head(string $title): void {
+function page_head(string $title, array $opt = []): void {
     $seo = seo_meta(seo_path(), $title);
     echo '<!doctype html><html lang="' . e($seo['lang']) . '"><head><meta charset="utf-8">';
-    echo '<meta name="viewport" content="width=device-width,initial-scale=1">';
+    echo '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">';
     echo '<title>' . e($seo['title']) . '</title>';
     echo seo_head_html($seo);
-    echo '<meta name="theme-color" content="' . e(theme_params()['primary']) . '">';
-    echo '<link rel="stylesheet" href="/assets/style.css?v=' . (@filemtime(__DIR__ . '/assets/style.css') ?: '1') . '">';
-    echo theme_css();
+    echo '<meta name="theme-color" content="#000000">';
+    echo '<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/inter-300.woff2" crossorigin>';
+    echo '<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/serif-italic.woff2" crossorigin>';
+    $__p = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+    $__adminArea = (bool)preg_match('#^/admin(/|$)#', $__p);
+    if ($__adminArea) {
+        echo '<link rel="stylesheet" href="/assets/style.css?v=' . (@filemtime(__DIR__ . '/assets/style.css') ?: '1') . '">';
+    }
+    $__tplId = tpl_active();
+    echo '<link rel="stylesheet" href="' . tpl_asset_url($__tplId, 'theme.css', '/assets/signal.css') . '">';
+    if ($__adminArea) echo '<link rel="stylesheet" href="' . tpl_asset_url($__tplId, 'admin.css', '/assets/admin.css') . '">';
     echo '</head><body>';
+    if (!empty($opt['video'])) {
+        $v = (string)$opt['video'];
+        echo '<video class="bgvid" autoplay muted loop playsinline preload="auto" poster="' . e($v . '.jpg') . '" aria-hidden="true"><source src="' . e($v . '.mp4') . '" type="video/mp4"></video>';
+        echo '<div class="scrim" aria-hidden="true"></div>';
+    } else {
+        echo '<div class="scrim page-only" aria-hidden="true"></div>';
+        echo '<div class="ambient" aria-hidden="true"></div>';
+    }
+    echo '<div class="grain" aria-hidden="true"></div><div id="cursorlight" aria-hidden="true"></div>';
 }
 function nav_links(): array {
     $raw = trim((string)setting('nav_links', ''));
-    // 从没配置过：默认给一条站内教程入口；后台删空保存后为 []，不再出现
-    if ($raw === '') return [['title' => '使用教程', 'url' => '/tutorial']];
+    // 没配置就不输出；抽屉里已有内置教程入口，避免重复
+    if ($raw === '') return [];
     $j = json_decode($raw, true);
     if (!is_array($j)) return [];
     $out = [];
@@ -47,6 +64,47 @@ function nav_links(): array {
     }
     return $out;
 }
+
+function tpl_root(): string { return APP_ROOT . '/public/templates'; }
+function tpl_list(): array {
+    $out = [];
+    foreach (glob(tpl_root() . '/*/template.json') ?: [] as $mf) {
+        $j = json_decode((string)@file_get_contents($mf), true);
+        if (!is_array($j)) continue;
+        $id  = basename(dirname($mf));
+        $dir = dirname($mf);
+        $out[] = [
+            'id'      => $id,
+            'name'    => (string)($j['name'] ?? $id),
+            'desc'    => (string)($j['desc'] ?? ''),
+            'version' => (string)($j['version'] ?? ''),
+            'author'  => (string)($j['author'] ?? ''),
+            'preview' => is_file($dir . '/preview.jpg') ? '/templates/' . $id . '/preview.jpg' : (is_file($dir . '/preview.png') ? '/templates/' . $id . '/preview.png' : ''),
+            'css'     => is_file($dir . '/theme.css'),
+            'js'      => is_file($dir . '/theme.js'),
+            'zip'     => is_file($dir . '/theme.zip'),
+        ];
+    }
+    usort($out, function ($a, $b) { return strcmp($a['id'], $b['id']); });
+    return $out;
+}
+function tpl_active(): string {
+    $t = (string)setting('tpl_active', '');
+    if ($t !== '' && is_file(tpl_root() . '/' . $t . '/template.json')) return $t;
+    // 首次部署默认启用 SIGNAL
+    if (is_file(tpl_root() . '/signal/template.json')) return 'signal';
+    $all = tpl_list();
+    return $all ? $all[0]['id'] : 'signal';
+}
+function tpl_asset_url(string $id, string $file, string $fallback): string {
+    $p = tpl_root() . '/' . $id . '/' . $file;
+    // 用内容哈希而不是 mtime：同一秒内多次部署也不会命中旧缓存
+    if (is_file($p)) return '/templates/' . rawurlencode($id) . '/' . $file . '?v=' . substr(md5_file($p) ?: (string)filemtime($p), 0, 10);
+    $f = APP_ROOT . '/public' . $fallback;
+    $h = is_file($f) ? (md5_file($f) ?: '') : '';
+    return $fallback . '?v=' . ($h !== '' ? substr($h, 0, 10) : '1');
+}
+
 function tut_dl_local(string $file): bool {
     return is_file(__DIR__ . '/downloads/' . $file);
 }
@@ -80,70 +138,79 @@ function drawer_script(): void {
        . 'd.querySelectorAll("a").forEach(function(a){a.addEventListener("click",function(){tog(false);});});'
        . 'document.addEventListener("keydown",function(e){if(e.key==="Escape")tog(false);});})();</script>';
 }
-function nav(): void {
+function nav(array $opt = []): void {
     $site = cfg('site_name', '云商城');
     $reqPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
     $adminPage = is_admin() && str_starts_with($reqPath, '/admin');
+    $on = function (string $p) use ($reqPath): string {
+        return ($reqPath === $p || ($p !== '/' && str_starts_with($reqPath, $p . '/'))) ? ' on' : '';
+    };
+    $mark = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 13.6V8.2"/><path d="M6.9 15.8V4.4"/><path d="M11.3 13.2V7"/><path d="M15.7 16.4V3.6"/></svg>';
+    $arrow = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg>';
 
-    echo '<header class="nav"><div class="wrap">';
-    echo '<a class="brand" href="/"><span class="logo">⚡</span>' . e($site) . '</a>';
+    echo '<header class="sitehead" id="sitehead"><div class="shell"><div class="headrow">';
+    echo '<a class="brand" href="/" aria-label="' . e($site) . '">' . $mark . '<span>' . e($site) . '</span><i>®</i></a>';
+    echo '<nav class="navpill" aria-label="主导航">';
     if ($adminPage) {
-        echo '<nav><a href="/">返回首页</a></nav>';
-    } elseif ($reqPath === '/query') {
-        echo '<nav><a href="/#plans">购买套餐</a></nav>';
+        echo '<a href="/">前台</a><a href="/admin"' . $on('/admin') . '>概览</a><a href="/admin/orders"' . $on('/admin/orders') . '>订单</a><a href="/admin/users"' . $on('/admin/users') . '>用户</a><a href="/admin/settings"' . $on('/admin/settings') . '>设置</a>';
     } else {
-        echo '<nav><a href="/query">我的订阅</a></nav>';
+        echo '<a href="/#plans">套餐</a><a href="/query"' . $on('/query') . '>我的订阅</a><a href="/tutorial"' . $on('/tutorial') . '>使用教程</a>';
     }
+    echo '</nav>';
+    echo '<div class="headright">';
+    echo $adminPage ? '<a class="btn sm" href="/">返回前台</a>' : '<a class="btn" href="/#plans">立即开始</a>';
     echo '<button class="menubtn" id="menubtn" aria-label="菜单" aria-expanded="false"><i></i><i></i><i></i></button>';
-    echo '</div></header>';
+    echo '</div></div></div></header>';
 
+    echo '<div class="mask" id="menumask"></div><aside class="drawer" id="drawer">';
+    echo '<div class="drawerhd">' . ($adminPage ? 'MANAGE' : 'MENU') . '</div>';
     if ($adminPage) {
-        $items = [
-            ['概览', '/admin'],
-            ['订单', '/admin/orders'],
-            ['用户', '/admin/users'],
-            ['服务器', '/admin/servers'],
-            ['套餐', '/admin/plans'],
-            ['设置', '/admin/settings'],
-        ];
-        echo '<div class="mask" id="menumask"></div>';
-        echo '<aside class="drawer" id="drawer"><div class="drawerhd">管理后台</div>';
-        foreach ($items as $it) {
-            $cls = ($reqPath === $it[1]) ? ' class="on"' : '';
-            echo '<a' . $cls . ' href="' . e($it[1]) . '">' . e($it[0]) . '</a>';
+        foreach ([['概览','/admin'],['订单','/admin/orders'],['用户','/admin/users'],['服务器','/admin/servers'],['套餐','/admin/plans'],['设置','/admin/settings']] as $it) {
+            echo '<a href="' . e($it[1]) . '">' . e($it[0]) . '</a>';
         }
-        echo '<div class="drawerhr"></div><a href="/">前台首页</a><a href="/admin/logout">退出登录</a></aside>';
+        echo '<div class="drawerhr"></div><a href="/">返回前台</a><a href="/admin/logout">退出登录</a>';
     } else {
-        echo '<div class="mask" id="menumask"></div>';
-        echo '<aside class="drawer" id="drawer"><div class="drawerhd">菜单</div>';
-        echo '<a href="/">首页</a>';
-        echo '<a href="/query">我的订阅</a>';
-        echo '<a href="/admin">管理后台</a>';
+        echo '<a href="/">首页</a><a href="/#plans">套餐</a><a href="/query">我的订阅</a><a href="/tutorial">使用教程</a>';
         $links = nav_links();
         if ($links) {
-            echo '<div class="drawerhr"></div>';
+            $fixedPath = ['/' => 1, '/query' => 1, '/tutorial' => 1];
+            $fixedTitle = ['首页' => 1, '套餐' => 1, '我的订阅' => 1, '使用教程' => 1];
+            $custom = [];
             foreach ($links as $l) {
-                $ext = (bool)preg_match('#^https?://#i', $l['url']);
-                echo '<a href="' . e($l['url']) . '"' . ($ext ? ' target="_blank" rel="noopener noreferrer"' : '') . '>' . e($l['title']) . '</a>';
+                $cp = parse_url($l['url'], PHP_URL_PATH) ?: '/';
+                $cp = rtrim($cp, '/'); if ($cp === '') $cp = '/';
+                if (isset($fixedPath[$cp]) || isset($fixedTitle[trim($l['title'])])) continue;
+                $custom[] = $l;
             }
+            if ($custom) { echo '<div class="drawerhr"></div>'; foreach ($custom as $l) { $ext = (bool)preg_match('#^https?://#i', $l['url']); echo '<a href="' . e($l['url']) . '"' . ($ext ? ' target="_blank" rel="noopener"' : '') . '>' . e($l['title']) . '</a>'; } }
         }
-        echo '</aside>';
+        echo '<div class="drawerhr"></div><a href="/admin">管理后台</a>';
     }
-    drawer_script();
+    echo '</aside>';
 }
 function page_foot(): void {
-    echo '<footer class="foot"><div class="wrap"><p>© ' . date('Y') . ' ' . e(cfg('site_name', '云商城'));
-    $c = cfg('contact');
-    if ($c !== '') echo ' · 客服：' . e($c);
-    echo '<script src="/assets/ui.js?v=' . (@filemtime(__DIR__ . '/assets/ui.js') ?: '1') . '"></script>';
-    echo '</p></div></footer>' . seo_body_html() . '<script>(function(){var ts=document.querySelectorAll("main table");for(var i=0;i<ts.length;i++){var rs=ts[i].querySelectorAll("tr"),head=null;for(var j=0;j<rs.length;j++){if(rs[j].querySelector("th")){head=rs[j];break;}}if(!head)continue;var ls=[],cs=head.children;for(var k=0;k<cs.length;k++)ls.push(cs[k].textContent.trim());for(var m=0;m<rs.length;m++){if(rs[m]===head)continue;var tds=rs[m].children;for(var n=0;n<tds.length;n++){if(ls[n])tds[n].setAttribute("data-label",ls[n]);}}}})();</script></body></html>';
+    $site = e(cfg('site_name', '云商城'));
+    $mark = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 13.6V8.2"/><path d="M6.9 15.8V4.4"/><path d="M11.3 13.2V7"/><path d="M15.7 16.4V3.6"/></svg>';
+    echo '<footer class="sitefoot"><div class="shell"><div class="footrow">';
+    echo '<div class="footbrand">' . $mark . '<span>' . $site . '</span></div>';
+    echo '<div class="footlinks"><a href="/#plans">套餐</a><a href="/query">我的订阅</a><a href="/tutorial">使用教程</a><a href="/admin">管理后台</a></div>';
+    echo '<div class="footnote">© ' . date('Y') . ' ' . $site . ' · ALL ROUTES OPEN</div>';
+    echo '</div></div></footer>';
+    $__p = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+    if (preg_match('#^/admin(/|$)#', $__p) && !str_starts_with($__p, '/admin/login')) {
+        echo '<script src="/assets/ui.js?v=' . (@filemtime(__DIR__ . '/assets/ui.js') ?: '1') . '"></script>';
+    }
+    echo '<script src="' . tpl_asset_url(tpl_active(), 'theme.js', '/assets/signal.js') . '"></script>';
+    echo seo_body_html();
+    echo '<script>(function(){var ts=document.querySelectorAll("main table");for(var i=0;i<ts.length;i++){var rs=ts[i].querySelectorAll("tr"),head=null;for(var j=0;j<rs.length;j++){if(rs[j].querySelector("th")){head=rs[j];break;}}if(!head)continue;var ls=[],cs=head.children;for(var k=0;k<cs.length;k++)ls.push(cs[k].textContent.trim());for(var m=0;m<rs.length;m++){if(rs[m]===head)continue;var tds=rs[m].children;for(var n=0;n<tds.length;n++){if(ls[n])tds[n].setAttribute("data-label",ls[n]);}}}})();</script></body></html>';
 }
 function alerts(): void {
     foreach (take_flashes() as $f) echo '<div class="alert ' . e($f['t']) . '">' . nl2br(e($f['m'])) . '</div>';
 }
-function page(string $title, callable $body): void {
-    page_head($title); nav();
-    echo '<main class="wrap">'; alerts(); $body(); echo '</main>';
+function page(string $title, callable $body, array $opt = []): void {
+    page_head($title, $opt); nav($opt);
+    echo empty($opt['bare']) ? '<main class="wrap">' : '<main class="home">';
+    alerts(); $body(); echo '</main>';
     page_foot(); exit;
 }
 
@@ -208,53 +275,110 @@ if ($path === '/') {
     $servers = all_servers(true);
     page('首页', function () use ($plans, $servers) {
         $min = $plans ? min(array_map(fn($p) => (float)$p['price'], $plans)) : 0;
-        echo '<section class="hero"><div class="hero-copy">';
-        echo '<div class="eyebrow">Global Relay Network</div>';
-        echo '<h1>高速稳定<br><span class="hl">全球节点</span></h1>';
-        echo '<p class="sub">一键接入，多协议支持，解锁 Google / YouTube / ChatGPT。最低 ¥' . e(money($min)) . ' 起。</p>';
-        echo '<div class="chips"><span>✅ 多协议</span><span>✅ 不限速</span><span>✅ 秒开</span><span>✅ 自动开通</span></div>';
-        echo '<div class="hero-cta"><a class="btn" href="#plans">选择套餐</a><a class="btn ghost" href="/query">查询订阅</a></div>';
-        echo '</div><aside class="hero-panel"><div class="panelhd"><span class="dot"></span>Network Status</div>';
-        echo '<div class="spec"><span>可用节点</span><b>' . count($servers) . '<em>个</em></b></div>';
-        echo '<div class="spec"><span>最低价格</span><b>¥' . e(money($min)) . '</b></div>';
-        echo '<div class="spec"><span>开通方式</span><b>自动<em>支付后</em></b></div>';
-        echo '<div class="spec"><span>服务状态</span><b style="color:' . (shop_ready() ? 'var(--ok)' : 'var(--muted)') . '">' . (shop_ready() ? '运行中' : '待配置') . '</b></div>';
-        echo '<div class="panelnote"><b>多协议订阅</b>Clash · sing-box · v2rayN 自动识别<span>用量与到期随时可查</span></div>';
-        echo '</aside></section>';
+        $nodeN = count($servers);
+        $ready = shop_ready();
+        $arrow = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg>';
+        // 模板自带首页（完全自定义文案与结构）
+        $__tplHome = tpl_root() . '/' . tpl_active() . '/home.php';
+        if (is_file($__tplHome)) { include $__tplHome; return; }
 
-        if (!shop_ready()) {
-            echo '<div class="alert warn">暂无可用节点，请稍后再来。</div>';
-        } else {
-            echo '<section class="regions"><span class="rlabel muted small">可选地区</span>';
-            foreach ($servers as $s) {
-                echo '<span class="region-chip">🌍 ' . e(server_region($s)) . (server_city($s) !== '' ? ' · ' . e(server_city($s)) : '') . '</span>';
-            }
-            echo '</section>';
+        /* ---------- 首屏 ---------- */
+        echo '<section class="hero"><div class="shell">';
+        echo '<div class="hero-copy">';
+        echo '<div class="hero-badge anim" style="--d:.10s"><span class="dot"></span><span>' . ($ready ? '全线路在线' : '线路准备中') . '</span><span class="sep"></span><span class="en">GLOBAL NETWORK</span></div>';
+        echo '<h1 class="hero-title"><span class="line"><span>世界再大，</span></span><span class="line"><span>一键抵达。</span></span></h1>';
+        echo '<p class="hero-serif anim" style="--d:.92s">Every route. Zero latency.</p>';
+        echo '<p class="hero-lede anim" style="--d:1.02s">多协议 · 全平台 · 智能选路。支付后自动开通，Windows / macOS / iOS / Android 一键接入。</p>';
+        echo '<div class="hero-actions anim" style="--d:1.14s"><a class="btn" data-mag href="#plans">选择套餐' . $arrow . '</a><a class="btn ghost" data-mag href="/query">查询订阅</a></div>';
+        echo '</div>';
+        echo '<div class="hero-stats">';
+        echo '<div class="st anim" style="--d:1.24s"><b>' . ($nodeN > 0 ? '<span data-count="' . $nodeN . '">' . $nodeN . '</span>' : '—') . '</b><span>可用节点</span></div>';
+        echo '<div class="st anim" style="--d:1.32s"><b>¥<span data-count="' . e(money($min)) . '" data-dec="2">' . e(money($min)) . '</span></b><span>起售价格</span></div>';
+        echo '<div class="st anim" style="--d:1.4s"><b>4</b><span>全平台覆盖</span></div>';
+        echo '<div class="st anim" style="--d:1.48s"><b>24/7</b><span>自动开通</span></div>';
+        echo '</div>';
+        echo '</div></section>';
+
+        /* ---------- 协议 ---------- */
+        $clients = ['Clash', 'Clash Verge', 'sing-box', 'Shadowrocket', 'Stash', 'v2rayN', 'Surge', 'Quantumult X', 'Windows', 'macOS', 'iOS', 'Android'];
+        $line = '';
+        foreach ($clients as $c) $line .= '<span>' . e($c) . '</span>';
+        echo '<div class="marquee" aria-hidden="true"><div class="marquee-track">' . $line . $line . '</div></div>';
+
+        /* ---------- 01 特性 ---------- */
+        echo '<section class="sec"><div class="shell">';
+        echo '<div class="sec-head"><div><div class="sec-index">01 / Infrastructure</div><h2 class="sec-title">安静地，快。</h2><p class="hero-serif" style="margin-top:12px;font-size:19px">Built for the long run.</p></div>';
+        echo '<p class="sec-note">从链路到客户端，每一环都为稳定让路。没有花哨的开关，只有一直在线的连接。</p></div>';
+        echo '<div class="feats">';
+        $feats = [
+            ['01', '智能选路', '客户端自动挑选延迟最低的节点，线路变化无需手动切换。'],
+            ['02', '多协议兼容', 'Clash、sing-box、v2rayN 等主流客户端一键导入，不锁设备、不限终端。'],
+            ['03', '秒级开通', '支付完成即自动下发订阅，无需等待人工审核，扫码后立刻可用。'],
+        ];
+        foreach ($feats as $k => $f) {
+            echo '<div class="feat rv" style="--d:' . ($k * 90) . 'ms"><span class="n">' . $f[0] . '</span><h3>' . e($f[1]) . '</h3><p>' . e($f[2]) . '</p></div>';
         }
+        echo '</div></div></section>';
 
-        echo '<section class="plans" id="plans">';
-        foreach ($plans as $p) {
-            echo '<div class="card plan' . ($p['badge'] !== '' ? ' featured' : '') . '">';
-            if ($p['badge'] !== '') echo '<div class="badge">' . e($p['badge']) . '</div>';
-            echo '<h3>' . e($p['name']) . '</h3>';
-            echo '<div class="price"><span class="cur">¥</span>' . e(money((float)$p['price'])) . '</div>';
-            $isTop = (($p['kind'] ?? 'normal') === 'topup');
-            $pDesc = $p['descr'] !== '' ? $p['descr']
-                   : ($isTop ? '+' . gb_text($p['traffic_gb']) . ' · 不延长到期'
-                             : ((int)$p['days'] > 0 ? $p['days'] . ' 天 · ' : '不限时 · ') . gb_text($p['traffic_gb']));
-            echo '<p class="descr">' . e($pDesc) . '</p>';
-            echo '<a class="btn" href="/buy?plan=' . (int)$p['id'] . '">' . ($isTop ? '立即加量' : '立即购买') . '</a>';
+        /* ---------- 02 套餐 ---------- */
+        echo '<section class="sec" id="plans"><div class="shell">';
+        echo '<div class="sec-head"><div><div class="sec-index">02 / Pricing</div><h2 class="sec-title">选择你的速度</h2></div>';
+        echo '<p class="sec-note">按流量与时长自由选择。支付后自动开通，用量与到期随时可查。</p></div>';
+        echo '<div class="plans">';
+        $i = 0;
+        foreach ($plans as $pl) {
+            $isTop = (($pl['kind'] ?? 'normal') === 'topup');
+            $hot = (($pl['badge'] ?? '') === '推荐');
+            $days = (int)$pl['days'];
+            $desc = $pl['descr'] !== '' ? $pl['descr'] : (($pl['scope'] ?? 'single') === 'all' ? '全地区节点' : '单地区可选');
+            $traffic = gb_text($pl['traffic_gb']);
+            $dur = $isTop ? '叠加' : ($days > 0 ? ($days >= 36500 ? '长期' : $days . ' 天') : '不限时');
+            echo '<a class="prow' . ($hot ? ' hot' : '') . ' rv" href="/buy?plan=' . (int)$pl['id'] . '" style="--d:' . ($i * 55) . 'ms">';
+            echo '<span class="prow-main"><span class="prow-name">' . e($pl['name']);
+            if (($pl['badge'] ?? '') !== '') echo '<i class="prow-tag' . ($hot ? '' : ' ghost') . '">' . e($pl['badge']) . '</i>';
+            echo '</span><span class="prow-desc">' . e($desc) . '</span></span>';
+            echo '<span class="prow-m">' . e($traffic) . '<small>流量</small></span>';
+            echo '<span class="prow-m">' . e($dur) . '<small>' . ($isTop ? '不延长' : '有效期') . '</small></span>';
+            echo '<span class="prow-price"><em>¥</em>' . e(money((float)$pl['price'])) . '</span>';
+            echo '<span class="prow-go">' . $arrow . '</span>';
+            echo '</a>';
+            $i++;
+        }
+        echo '</div>';
+        echo '<p class="small muted" style="margin-top:20px">同一订阅支持多端同时登录，具体设备数以客户端为准。</p>';
+        echo '</div></section>';
+
+        /* ---------- 幽灵统计 ---------- */
+        echo '<section class="ghostband"><div class="ghostword" aria-hidden="true">LATENCY</div><div class="shell"><div class="stats-row">';
+        echo '<div class="stat-big rv"><b>' . ($nodeN > 0 ? '<span data-count="' . $nodeN . '">' . $nodeN . '</span>' : '—') . '</b><span>Available Nodes</span></div>';
+        echo '<div class="stat-big rv" style="--d:110ms"><b>4</b><span>Platforms</span></div>';
+        echo '<div class="stat-big rv" style="--d:220ms"><b>24/7</b><span>Auto Provisioning</span></div>';
+        echo '</div></div></section>';
+
+        /* ---------- 03 步骤 ---------- */
+        echo '<section class="sec"><div class="shell">';
+        echo '<div class="sec-head"><div><div class="sec-index">03 / How it works</div><h2 class="sec-title">三步开始</h2></div><p class="sec-note">不需要教程也能上手。真的卡住了，教程里有每个客户端的截图。</p></div>';
+        echo '<div class="steps">';
+        $steps = [
+            ['01', '选择套餐', '按流量与时长挑一档，全地区订阅一个链接覆盖所有节点。', ''],
+            ['02', '扫码支付', '支付宝或微信扫码，支付完成后系统自动开通，无需等待。', ''],
+            ['03', '导入使用', '复制订阅链接到客户端，一键更新节点，全平台通用。', '/tutorial'],
+        ];
+        foreach ($steps as $k => $st) {
+            echo '<div class="step rv" style="--d:' . ($k * 90) . 'ms"><span class="n">' . $st[0] . '</span><h3>' . e($st[1]) . '</h3><p>' . e($st[2]) . '</p>';
+            if ($st[3] !== '') echo '<a href="' . e($st[3]) . '">查看使用教程' . $arrow . '</a>';
             echo '</div>';
         }
-        echo '</section>';
+        echo '</div></div></section>';
 
-        echo '<section class="steps"><h2>购买流程</h2><div class="grid3">';
-        echo '<div><b>1</b><h4>选择套餐与地区</h4><p>月付 / 季付 / 年付，选你想要的节点地区。</p></div>';
-        echo '<div><b>2</b><h4>扫码支付</h4><p>支付宝 / 微信，支付后自动开通。</p></div>';
-        echo '<div><b>3</b><h4>导入使用</h4><p>复制订阅链接到客户端，一键更新节点。</p>'
-           . '<a class="btn ghost sm step-link" href="/tutorial">查看使用教程 →</a></div>';
+        /* ---------- 收尾 ---------- */
+        echo '<section class="cta"><div class="shell">';
+        echo '<p class="serif rv">Ready when you are.</p>';
+        echo '<h2 class="rv" style="--d:80ms">现在开始，<br>接入全球网络。</h2>';
+        echo '<p class="rv" style="--d:160ms">最低 ¥' . e(money($min)) . ' 起，支付完成自动开通。</p>';
+        echo '<div class="rv" style="--d:240ms"><a class="btn" data-mag href="#plans">选择套餐' . $arrow . '</a></div>';
         echo '</div></section>';
-    });
+    }, ['bare' => true, 'video' => '/assets/media/signal']);
 }
 
 elseif ($path === '/buy') {
@@ -301,14 +425,14 @@ elseif ($path === '/buy') {
             echo '<input type="hidden" name="server_id" value="0">';
             echo '<div class="regionpick">';
             foreach ($servers as $s) {
-                echo '<span class="region-chip">🌍 ' . e(server_region($s)) . (server_city($s) !== '' ? ' · ' . e(server_city($s)) : '') . '</span>';
+                echo '<span class="region-chip">' . e(server_region($s)) . (server_city($s) !== '' ? '<i>' . e(server_city($s)) . '</i>' : '') . '</span>';
             }
             echo '</div>';
         } else {
             echo '<label>选择节点地区</label><div class="regionpick">';
             foreach ($servers as $i => $s) {
                 echo '<label class="pick"><input type="radio" name="server_id" value="' . (int)$s['id'] . '"' . ($i === 0 ? ' checked' : '') . ' required>';
-                echo '<span><b>🌍 ' . e(server_region($s)) . '</b>' . (server_city($s) !== '' ? '<em>' . e(server_city($s)) . '</em>' : '') . '</span></label>';
+                echo '<span><b>' . e(server_region($s)) . '</b><em>' . (server_city($s) !== '' ? e(server_city($s)) : 'STANDARD') . '</em></span></label>';
             }
             if (!$servers) echo '<div class="alert warn">暂无可售节点</div>';
             echo '</div>';
@@ -1249,16 +1373,17 @@ elseif ($path === '/admin') {
         echo '</div>';
 
         /* 服务器 + 最近订单 */
-        echo '<div class="dash2col">';
-        echo '<div class="panel dashpanel"><div class="paneltop"><h3>服务器</h3><a class="muted small" href="/admin/servers">管理</a></div>';
-        if (!$srvStats) echo '<p class="muted small">还没有添加服务器。</p>';
-        foreach ($srvStats as $x) {
-            $sv = $x['srv'];
-            $st = $sv['last_status'] === 'ok' ? ['正常', 'ok'] : ($sv['last_status'] === 'fail' ? ['异常', 'bad'] : ['未检测', '']);
-            echo '<div class="srvline"><div><b>🌍 ' . e(server_region($sv)) . '</b><div class="muted small">' . e($sv['name']) . '</div></div>';
-            echo '<div class="srvmeta"><span class="pill ' . $st[1] . '">' . $st[0] . '</span><span class="muted small">' . $x['acc'] . ' 个账号</span></div></div>';
+        echo '<div class="dash2col' . ($srvStats ? '' : ' solo') . '">';
+        if ($srvStats) {
+            echo '<div class="panel dashpanel"><div class="paneltop"><h3>服务器</h3><a class="muted small" href="/admin/servers">管理</a></div>';
+            foreach ($srvStats as $x) {
+                $sv = $x['srv'];
+                $st = $sv['last_status'] === 'ok' ? ['正常', 'ok'] : ($sv['last_status'] === 'fail' ? ['异常', 'bad'] : ['未检测', '']);
+                echo '<div class="srvline"><div><b>' . e(server_region($sv)) . '</b><div class="muted small">' . e($sv['name']) . '</div></div>';
+                echo '<div class="srvmeta"><span class="pill ' . $st[1] . '">' . $st[0] . '</span><span class="muted small">' . $x['acc'] . ' 个账号</span></div></div>';
+            }
+            echo '</div>';
         }
-        echo '</div>';
 
         echo '<div class="panel dashpanel"><div class="paneltop"><h3>最近订单</h3><a class="muted small" href="/admin/orders">全部</a></div>';
         if (!$recent) echo '<p class="muted small">暂无订单。</p>';
@@ -1430,7 +1555,7 @@ elseif ($path === '/admin/servers') {
         echo '<div class="actions"><button class="btn">筛选</button><a class="btn ghost" href="/admin/servers">重置</a></div></form>';
         echo '<p class="muted small">共 ' . count($servers) . ' 台服务器。</p>';
         echo '<div class="alert warn small">添加方式：复制 Hiddify 后台完整登录链接（含 UUID）+ 密码，例如 https://域名/后台路径/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx</div>';
-        echo '<table><tr><th>ID</th><th>地区</th><th>名称</th><th>地址</th><th>状态</th><th>操作</th></tr>';
+        if ($servers) echo '<table><tr><th>ID</th><th>地区</th><th>名称</th><th>地址</th><th>状态</th><th>操作</th></tr>';
         foreach ($servers as $s) {
             $host = parse_url($s['admin_url'], PHP_URL_HOST) ?: '';
             $statusTxt = $s['last_status'] === 'ok' ? '<span class="tag provisioned">正常</span>'
@@ -1446,7 +1571,7 @@ elseif ($path === '/admin/servers') {
             echo '<form method="post" class="inline" data-confirm="确定删除这台服务器？">' . csrf_field() . '<input type="hidden" name="act" value="del"><input type="hidden" name="id" value="' . (int)$s['id'] . '"><button class="btn xs danger">删除</button></form>';
             echo '</td></tr>';
         }
-        echo '</table>';
+        if ($servers) echo '</table>';
 
         server_edit_form(null);
     });
@@ -1790,6 +1915,16 @@ elseif (preg_match('#^/admin/subs/(\d+)/edit$#', $path, $m)) {
     });
 }
 
+elseif (preg_match('#^/admin/templates/([A-Za-z0-9_\-]+)/download$#', $path, $m)) {
+    require_admin();
+    $tf = tpl_root() . '/' . $m[1] . '/theme.zip';
+    if (!is_file($tf)) { http_response_code(404); exit('备份不存在'); }
+    header('Content-Type: application/zip');
+    header('Content-Disposition: attachment; filename="template-' . $m[1] . '.zip"');
+    header('Content-Length: ' . (string)filesize($tf));
+    header('Cache-Control: no-store');
+    readfile($tf); exit;
+}
 elseif ($path === '/admin/settings') {
     require_admin();
     if (isset($_GET['notify'])) {
@@ -1803,6 +1938,77 @@ elseif ($path === '/admin/settings') {
         csrf_check();
         $act = (string)($_POST['act'] ?? 'save');
 
+        // 安装模板（zip 上传）
+        if ($act === 'tpl_install') {
+            $uf = $_FILES['tpl_zip'] ?? null;
+            $back = '/admin/settings#tpl';
+            if (!$uf || ($uf['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$uf['tmp_name'])) { flash('请选择要上传的模板 zip', 'err'); redirect($back); }
+            if ((int)$uf['size'] > 6 * 1024 * 1024) { flash('模板包不能超过 6MB', 'err'); redirect($back); }
+            $zip = new ZipArchive();
+            if ($zip->open((string)$uf['tmp_name']) !== true) { flash('无法读取 zip 包', 'err'); redirect($back); }
+            $names = [];
+            for ($i = 0; $i < $zip->numFiles; $i++) { $n = $zip->getNameIndex($i); if ($n !== false) $names[] = str_replace('\\', '/', $n); }
+            if (count($names) > 200) { $zip->close(); flash('模板包文件过多', 'err'); redirect($back); }
+            $base = '';
+            if (!in_array('template.json', $names, true)) {
+                $tops = [];
+                foreach ($names as $n) { $sp = explode('/', $n); if (count($sp) > 1 && $sp[0] !== '') $tops[$sp[0]] = 1; }
+                if (count($tops) === 1) { $t = (string)array_key_first($tops); if (in_array($t . '/template.json', $names, true)) $base = $t . '/'; }
+            }
+            if (!in_array($base . 'template.json', $names, true) || !in_array($base . 'theme.css', $names, true)) {
+                $zip->close(); flash('模板包必须包含 template.json 和 theme.css', 'err'); redirect($back);
+            }
+            foreach ($names as $n) {
+                $rel = substr($n, strlen($base));
+                if ($rel === '') continue;
+                $__isHome = ($rel === 'home.php'); // 模板自带首页允许一个 home.php
+                if (strpos($rel, '..') !== false || $rel[0] === '/' || (!$__isHome && preg_match('#\.(php\d?|phtml|phar|pht|cgi|pl|py|sh|htaccess)$#i', $rel))) {
+                    $zip->close(); flash('模板包含非法文件：' . $rel, 'err'); redirect($back);
+                }
+            }
+            $meta = json_decode((string)$zip->getFromName($base . 'template.json'), true);
+            if (!is_array($meta)) { $zip->close(); flash('template.json 不是合法 JSON', 'err'); redirect($back); }
+            $tname = trim((string)($meta['name'] ?? ''));
+            if ($tname === '') $tname = '未命名模板';
+            $tid = strtolower(trim((string)($meta['id'] ?? '')));
+            if ($tid === '' && $base !== '') $tid = rtrim($base, '/');
+            if ($tid === '') $tid = preg_replace('/[^a-z0-9]+/', '-', strtolower($tname));
+            $tid = trim(preg_replace('/[^a-z0-9_\-]/', '', $tid), '-_');
+            if ($tid === '') $tid = 'tpl-' . substr(md5($tname . microtime()), 0, 6);
+            $tdir = tpl_root() . '/' . $tid;
+            if (!is_dir($tdir)) @mkdir($tdir, 0755, true);
+            foreach (['theme.css', 'theme.js', 'home.php', 'admin.css', 'preview.jpg', 'preview.png'] as $f) {
+                $c = $zip->getFromName($base . $f);
+                if ($c !== false) @file_put_contents($tdir . '/' . $f, $c);
+            }
+            $meta['name'] = $tname;
+            $meta['desc'] = (string)($meta['desc'] ?? '');
+            $meta['version'] = (string)($meta['version'] ?? '1.0.0');
+            @file_put_contents($tdir . '/template.json', json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+            @unlink($tdir . '/theme.zip');
+            $out = new ZipArchive();
+            if ($out->open($tdir . '/theme.zip', ZipArchive::CREATE | ZipArchive::OVERWRITE) === true) {
+                foreach (['template.json', 'theme.css', 'theme.js', 'home.php', 'admin.css', 'preview.jpg', 'preview.png'] as $f) if (is_file($tdir . '/' . $f)) $out->addFile($tdir . '/' . $f, $f);
+                $out->close();
+            }
+            @chmod($tdir, 0755);
+            $zip->close();
+            flash('模板已安装：' . $tname . '（' . $tid . '）');
+            redirect($back);
+        }
+
+        // 切换模板
+        if ($act === 'tpl_activate') {
+            $tid = preg_replace('/[^A-Za-z0-9_\-]/', '', (string)($_POST['tpl'] ?? ''));
+            if ($tid !== '' && is_file(tpl_root() . '/' . $tid . '/template.json')) {
+                set_setting('tpl_active', $tid);
+                flash('已启用模板：' . $tid);
+            } else {
+                flash('模板不存在', 'err');
+            }
+            redirect('/admin/settings#tpl');
+        }
+
         // SEO 主动推送
         if ($act === 'ping') {
             $r = seo_ping_all();
@@ -1813,20 +2019,6 @@ elseif ($path === '/admin/settings') {
             }
             flash('推送完成 · ' . implode(' ｜ ', $parts));
             redirect('/admin/settings#seo');
-        }
-
-        // 恢复默认外观
-        if ($act === 'reset_appearance') {
-            set_setting('theme_primary', '#2f6b45');
-            set_setting('theme_accent', '#7fbf95');
-            set_setting('glass_alpha', '55');
-            foreach (['bg_pc', 'bg_mobile'] as $bk) {
-                $old = (string)setting($bk, '');
-                if ($old !== '' && th_valid_bg($old) && is_file(APP_ROOT . '/public' . $old)) @unlink(APP_ROOT . '/public' . $old);
-                set_setting($bk, '');
-            }
-            flash('外观已恢复默认');
-            redirect('/admin/settings');
         }
 
         // 系统更新
@@ -1951,44 +2143,7 @@ elseif ($path === '/admin/settings') {
             flash(($r['ok'] ? '测试邮件已发送：' : '发送失败：') . $r['msg'], $r['ok'] ? 'ok' : 'err');
             redirect('/admin/settings');
         }
-        // 外观：主题色 / 玻璃透明度 / 背景图
-        if (array_key_exists('theme_primary', $_POST)) {
-            $tp = trim((string)$_POST['theme_primary']);
-            $ta = trim((string)($_POST['theme_accent'] ?? ''));
-            if (!th_valid_hex($tp)) $tp = '#2f6b45';
-            if (!th_valid_hex($ta)) $ta = th_lighten($tp, 0.50);
-            set_setting('theme_primary', $tp);
-            set_setting('theme_accent', $ta);
-        }
-        if (array_key_exists('glass_alpha', $_POST)) {
-            set_setting('glass_alpha', (string)max(20, min(95, (int)$_POST['glass_alpha'])));
-        }
-        $updir = APP_ROOT . '/public/uploads';
-        if (!is_dir($updir)) @mkdir($updir, 0755, true);
         $upErr = '';
-        foreach (['bg_pc', 'bg_mobile'] as $bk) {
-            if (!empty($_POST['reset_' . $bk])) {
-                $old = (string)setting($bk, '');
-                if ($old !== '' && th_valid_bg($old) && is_file(APP_ROOT . '/public' . $old)) @unlink(APP_ROOT . '/public' . $old);
-                set_setting($bk, '');
-            }
-            $uf = $_FILES[$bk] ?? null;
-            if (!$uf || ($uf['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$uf['tmp_name'])) continue;
-            if ((int)$uf['size'] > 8 * 1024 * 1024) { $upErr = '背景图不能超过 8MB'; continue; }
-            $info = @getimagesize((string)$uf['tmp_name']);
-            $map = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'];
-            if (!$info || !isset($map[$info[2]])) { $upErr = '背景图只支持 JPG / PNG / WebP'; continue; }
-            if ($info[0] < 600 || $info[1] < 400) { $upErr = '背景图尺寸太小，至少 600×400'; continue; }
-            $name = $bk . '_' . date('YmdHis') . '.' . $map[$info[2]];
-            if (@move_uploaded_file((string)$uf['tmp_name'], $updir . '/' . $name)) {
-                $old = (string)setting($bk, '');
-                if ($old !== '' && th_valid_bg($old) && is_file(APP_ROOT . '/public' . $old)) @unlink(APP_ROOT . '/public' . $old);
-                set_setting($bk, '/uploads/' . $name);
-            } else {
-                $upErr = '保存背景图失败，请检查 public/uploads 目录权限';
-            }
-        }
-
         if (isset($_POST['seo_section'])) {
             $seoErr = '';
             seo_save($_POST, $_FILES, $seoErr);
@@ -2001,51 +2156,39 @@ elseif ($path === '/admin/settings') {
     page('系统设置', function () {
         $chs = pay_channels();
         echo '<h2>系统设置</h2>';
+        $tpls = tpl_list(); $tplCur = tpl_active();
+        echo '<details class="fold" id="tpl"><summary>模板</summary><div class="foldbody">';
+        echo '<p class="muted small" style="margin:0 0 16px">站点外观由模板决定，切换后前台立即生效。下载得到该模板的完整备份；也可以上传新的模板 zip 直接安装。</p>';
+        echo '<form method="post" enctype="multipart/form-data" class="tplup">' . csrf_field()
+           . '<input type="hidden" name="act" value="tpl_install">'
+           . '<input type="file" name="tpl_zip" accept=".zip,application/zip" required>'
+           . '<button class="btn sm">上传安装</button>'
+           . '<span class="muted small">zip 包内需包含 template.json 与 theme.css，可选 theme.js / preview.jpg，最大 6MB</span></form>';
+        echo '<div class="tplgrid">';
+        foreach ($tpls as $t) {
+            $on = $t['id'] === $tplCur;
+            echo '<div class="tplcard' . ($on ? ' on' : '') . '">';
+            echo $t['preview'] !== ''
+                ? '<div class="tplprev"><img src="' . e($t['preview']) . '" alt="' . e($t['name']) . '"></div>'
+                : '<div class="tplprev empty">NO PREVIEW</div>';
+            echo '<div class="tplhead"><b>' . e($t['name']) . '</b><span class="tplver">v' . e($t['version']) . '</span></div>';
+            if ($t['desc'] !== '') echo '<p class="tpldesc">' . e($t['desc']) . '</p>';
+            echo '<div class="tplacts">';
+            if ($on) echo '<span class="pill ok">使用中</span>';
+            else echo '<form method="post" class="inline">' . csrf_field() . '<input type="hidden" name="act" value="tpl_activate"><input type="hidden" name="tpl" value="' . e($t['id']) . '"><button class="btn xs">启用</button></form>';
+            if ($t['zip']) echo '<a class="btn xs ghost" href="/admin/templates/' . e($t['id']) . '/download">下载备份</a>';
+            echo '</div></div>';
+        }
+        echo '</div>';
+        if (!$tpls) echo '<p class="muted small">还没有安装模板。</p>';
+        echo '</div></details>';
+
         echo '<form method="post" enctype="multipart/form-data">' . csrf_field() . '<input type="hidden" name="settings_form" value="1">';
 
         echo '<details class="fold" open><summary>站点设置</summary><div class="foldbody">';
         echo '<label>站点名称<input type="text" name="site_name" value="' . e(cfg('site_name', '云商城')) . '"></label>';
         echo '<label>站点地址（支付回调需要）<input type="text" name="site_url" value="' . e(cfg('site_url')) . '" placeholder="https://你的域名"></label>';
         echo '<label>客服联系方式<input type="text" name="contact" value="' . e(cfg('contact')) . '"></label>';
-        echo '</div></details>';
-
-        $tp   = theme_params();
-        $bgPc = (string)setting('bg_pc', '');
-        $bgM  = (string)setting('bg_mobile', '');
-        $al   = (int)round($tp['alpha'] * 100);
-        echo '<details class="fold"><summary>外观</summary><div class="foldbody">';
-
-        echo '<label>电脑端背景图</label>';
-        if ($bgPc !== '') echo '<div class="bgprev"><img src="' . e($bgPc) . '" alt="电脑端背景"></div>';
-        echo '<input type="file" name="bg_pc" accept="image/jpeg,image/png,image/webp">';
-        echo '<p class="muted small" style="margin:6px 0 0">建议 1920×1080 或更大，JPG/PNG/WebP，不超过 8MB。' . ($bgPc !== '' ? ' 当前已自定义。' : ' 当前使用默认背景。') . '</p>';
-        if ($bgPc !== '') echo '<label class="row" style="margin-top:8px"><input type="checkbox" name="reset_bg_pc" value="1"> 恢复默认背景</label>';
-
-        echo '<label style="margin-top:20px">手机端背景图</label>';
-        if ($bgM !== '') echo '<div class="bgprev"><img src="' . e($bgM) . '" alt="手机端背景"></div>';
-        echo '<input type="file" name="bg_mobile" accept="image/jpeg,image/png,image/webp">';
-        echo '<p class="muted small" style="margin:6px 0 0">建议 1080×1920 竖图，手机端单独使用。' . ($bgM !== '' ? ' 当前已自定义。' : ' 当前使用默认背景。') . '</p>';
-        if ($bgM !== '') echo '<label class="row" style="margin-top:8px"><input type="checkbox" name="reset_bg_mobile" value="1"> 恢复默认背景</label>';
-
-        echo '<label style="margin-top:22px">玻璃透明度 <output id="alphaOut" style="color:#fff">' . $al . '%</output></label>';
-        echo '<input type="range" id="alphaRange" name="glass_alpha" min="20" max="95" step="1" value="' . $al . '" style="width:100%;accent-color:var(--primary)">';
-        echo '<p class="muted small" style="margin:6px 0 0">数值越小越透（背景更明显），越大卡片越实。默认 55%。</p>';
-
-        echo '<label style="margin-top:22px">主题色</label>';
-        echo '<div class="swatches">';
-        foreach (THEME_PRESETS as $pk) {
-            [$pname, $pc1, $pc2] = $pk;
-            $on = strcasecmp($pc1, $tp['primary']) === 0 ? ' on' : '';
-            echo '<button type="button" class="sw' . $on . '" data-p="' . $pc1 . '" data-a="' . $pc2 . '">'
-                . '<i style="background:' . $pc1 . '"></i><span>' . e($pname) . '</span></button>';
-        }
-        echo '</div>';
-        echo '<label>自定义颜色</label>';
-        echo '<div class="colorrow"><input type="text" id="themeHex" name="theme_primary" value="' . e($tp['primary']) . '" maxlength="7" placeholder="#2f6b45" spellcheck="false">'
-            . '<input type="hidden" name="theme_accent" id="themeAccent" value="' . e($tp['accent']) . '">'
-            . '<span class="colorchip" id="colorChip" style="background:' . e($tp['primary']) . '"></span></div>';
-        echo '<p class="muted small" style="margin:6px 0 0">填 6 位十六进制色值，如 <code>#2f6b45</code>。按钮、边框、高亮会跟着变。</p>';
-        echo '<div style="margin-top:20px"><button type="submit" class="btn ghost" name="act" value="reset_appearance" data-confirm="恢复默认主题色、玻璃透明度和两张背景图？已上传的图片会被删除。">恢复默认外观</button></div>';
         echo '</div></details>';
 
         $navLinks = nav_links();

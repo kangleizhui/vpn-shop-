@@ -80,6 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             set_setting('site_name', $siteName !== '' ? $siteName : '云商城');
             set_setting('site_url', $siteUrl !== '' ? $siteUrl : installer_guess_url());
             set_setting('test_mode', '1');
+            set_setting('tpl_active', 'signal');
             set_setting('admin_user', $adminUser);
             set_setting('admin_hash', password_hash($adminPass, PASSWORD_DEFAULT));
             @file_put_contents($lockFile, date('Y-m-d H:i:s'));

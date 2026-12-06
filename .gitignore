@@ -3,4 +3,5 @@ data/*.db-wal
 data/*.db-shm
 *.log
 .env
+app/config.php
 .DS_Store
