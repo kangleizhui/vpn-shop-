@@ -124,3 +124,9 @@ html[data-theme="night"] .dp-wash-a{background:linear-gradient(180deg,rgba(242,1
 html[data-theme="night"] .dp-wash-b{background:linear-gradient(180deg,rgba(95,198,245,.12) 0%,rgba(95,198,245,.03) 40%,transparent 62%)}
 html[data-theme="night"] .dp-cloud{background:radial-gradient(closest-side,rgba(150,210,245,.10),rgba(150,210,245,0))}
 html[data-theme="night"] .dp-sun{background:radial-gradient(closest-side,rgba(95,198,245,.12),rgba(95,198,245,0))}
+
+/* 夜间：琥珀底上的按钮/悬停文字保持深色，避免浅字压橙 */
+html[data-theme="night"] .btn:not(.ghost):hover,
+html[data-theme="night"] .btnx:not(.ghost):hover,
+html[data-theme="night"] .dp-btn:not(.ghost):hover{color:#0D0D0C;-webkit-text-fill-color:#0D0D0C}
+html[data-theme="night"] .dp-btn.dark:hover{background-image:linear-gradient(var(--amber),var(--amber));color:#0D0D0C}

@@ -58,7 +58,7 @@ a{color:inherit;text-decoration:none}
 
 /* header */
 .sitehead{position:fixed;left:0;right:0;top:0;z-index:60;border-bottom:1px solid var(--line-soft);transition:background .35s}
-.sitehead.scrolled{background:rgba(245,242,233,.94);backdrop-filter:blur(14px)}
+.sitehead.scrolled{background:rgba(245,242,233,.94);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 .headrow{display:flex;align-items:center;justify-content:space-between;gap:20px;height:70px}
 .brand{display:flex;align-items:center;gap:9px;font-size:13px;letter-spacing:.02em}
 .brand svg{width:16px;height:16px}
@@ -405,3 +405,39 @@ body.out{opacity:0;transition:opacity .16s}
   .dp-mast{gap:8px}
   .dp-clock em{display:none}
 }
+
+/* ===== 琥珀底文字统一深色：跨主题 / 跨内核（X5、QQ 强制暗黑） ===== */
+.dp-info{color:#0D0D0C}
+.dp-info-row b{color:#0D0D0C}
+.dp-info-row span{color:rgba(13,13,12,.88)}
+.dp-btn.dark,.dp-btn.dark:hover{color:#0D0D0C}
+.drawer>a:hover,.drawer>a:hover::after{color:#0D0D0C}
+.dp-ticket:hover .tk-foot .go{color:#0D0D0C}
+.regionpick .pick:has(input:checked),
+.regionpick .pick.is-on{background:var(--amber);border-color:var(--amber);color:#0D0D0C}
+.regionpick .pick:has(input:checked) em,
+.regionpick .pick.is-on em{color:rgba(13,13,12,.64)}
+.regionpick.is-chips{display:flex;flex-wrap:wrap;gap:8px}
+.dp-info-row b,.dp-info-row span,.dp-btn.dark,.dp-btn.dark:hover,.tk-title i,
+.drawer>a:hover,.regionpick .pick.is-on,.regionpick .pick:has(input:checked){
+  -webkit-text-fill-color:currentColor
+}
+.dp-btn.dark:hover{-webkit-text-fill-color:#0D0D0C}
+
+/* X5 / QQ 内置浏览器兜底：琥珀底文字强制深色 */
+.dp-info,.dp-info-row,.dp-info-row b,.dp-info-row span{color:#0D0D0C !important;-webkit-text-fill-color:#0D0D0C !important}
+.dp-btn.dark{color:#0D0D0C !important;-webkit-text-fill-color:#0D0D0C !important}
+.dp-btn.dark:hover{color:#0D0D0C !important;-webkit-text-fill-color:#0D0D0C !important}
+
+/* ===== QQ/X5 内置浏览器：其夜间模式会把深色文字重映射成浅灰，改用深橙底+浅字保证可读 ===== */
+html.ua-qq[data-theme="night"] .dp-info{background:#C2410C !important;border-bottom-color:rgba(239,234,224,.16) !important}
+html.ua-qq[data-theme="night"] .dp-info-row>div{border-right-color:rgba(239,234,224,.18) !important}
+html.ua-qq[data-theme="night"] .dp-info-row b{color:#EFEAE0 !important;-webkit-text-fill-color:#EFEAE0 !important}
+html.ua-qq[data-theme="night"] .dp-info-row span{color:rgba(239,234,224,.80) !important;-webkit-text-fill-color:rgba(239,234,224,.80) !important}
+html.ua-qq[data-theme="night"] .dp-btn.dark{background:#C2410C !important;border-color:#C2410C !important;color:#EFEAE0 !important;-webkit-text-fill-color:#EFEAE0 !important}
+html.ua-qq[data-theme="night"] .dp-btn.dark:hover{background:#C2410C !important;color:#EFEAE0 !important}
+html.ua-qq[data-theme="night"] .tk-title i{background:#C2410C !important;color:#EFEAE0 !important;-webkit-text-fill-color:#EFEAE0 !important}
+html.ua-qq[data-theme="night"] .regionpick .pick.is-on,
+html.ua-qq[data-theme="night"] .regionpick .pick:has(input:checked){background:#C2410C !important;border-color:#C2410C !important;color:#EFEAE0 !important;-webkit-text-fill-color:#EFEAE0 !important}
+html.ua-qq[data-theme="night"] .regionpick .pick.is-on em,
+html.ua-qq[data-theme="night"] .regionpick .pick:has(input:checked) em{color:rgba(239,234,224,.80) !important;-webkit-text-fill-color:rgba(239,234,224,.80) !important}

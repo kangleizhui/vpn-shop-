@@ -493,3 +493,12 @@ option,optgroup{background:#121212 !important;color:#F2F2F2 !important}
 .alert.ok{background:rgba(120,255,170,.08) !important;border-color:rgba(120,255,170,.28) !important;color:#9BE8B8 !important}
 .alert.err,.alert.bad,.alert.danger{background:rgba(255,138,128,.10) !important;border-color:rgba(255,138,128,.32) !important;color:#FF9E95 !important}
 .footnote,.footlinks a,.sitefoot a{color:#9C9C9C !important}
+/* ===== 手机端流量池：3+2 栅格，标签与数值不换行 ===== */
+@media (max-width:640px){
+  .dashpanel .poolrow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 14px}
+  .dashpanel .poolrow>div{grid-column:span 2;min-width:0}
+  .dashpanel .poolrow>div:nth-child(4),
+  .dashpanel .poolrow>div:nth-child(5){grid-column:span 3}
+  .dashpanel .poolrow span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dashpanel .poolrow b{display:block;margin-top:2px;font-size:15px;line-height:1.2;white-space:nowrap}
+}

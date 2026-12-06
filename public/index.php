@@ -26,6 +26,9 @@ function page_head(string $title, array $opt = []): void {
     echo '<title>' . e($seo['title']) . '</title>';
     echo seo_head_html($seo);
     echo '<meta name="theme-color" content="#000000">';
+    echo '<meta name="color-scheme" content="light dark">';
+    echo '<meta name="force-rendering" content="webkit">';
+    echo '<meta name="nightmode" content="disable">';
     echo '<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/inter-300.woff2" crossorigin>';
     echo '<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/serif-italic.woff2" crossorigin>';
     $__p = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
@@ -37,7 +40,7 @@ function page_head(string $title, array $opt = []): void {
     echo '<link rel="stylesheet" href="' . tpl_asset_url($__tplId, 'theme.css', '/assets/signal.css') . '">';
     if (is_file(tpl_root() . '/' . $__tplId . '/night.css')) {
         echo '<link rel="stylesheet" href="' . tpl_asset_url($__tplId, 'night.css', '/assets/signal.css') . '">';
-        echo '<script>(function(){var t=null;try{t=localStorage.getItem("dp-theme-v2")}catch(e){}if(t!=="night"&&t!=="day"){try{t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"night":"day"}catch(e){t="day"}}if(t==="night"){document.documentElement.setAttribute("data-theme","night");var m=document.querySelector("meta[name=theme-color]");if(m)m.setAttribute("content","#0D0D0C")}})();</script>';
+        echo '<script>(function(){try{if(/MQQBrowser|QQBrowser|MicroMessenger|QQ\//i.test(navigator.userAgent))document.documentElement.classList.add("ua-qq")}catch(e){}var t=null;try{t=localStorage.getItem("dp-theme-v2")}catch(e){}if(t!=="night"&&t!=="day"){try{t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"night":"day"}catch(e){t="day"}}if(t==="night"){document.documentElement.setAttribute("data-theme","night");var m=document.querySelector("meta[name=theme-color]");if(m)m.setAttribute("content","#0D0D0C")}})();</script>';
     }
     if ($__adminArea) echo '<link rel="stylesheet" href="' . tpl_asset_url($__tplId, 'admin.css', '/assets/admin.css') . '">';
     echo '</head><body>';
@@ -1355,9 +1358,9 @@ elseif ($path === '/admin') {
         /* 流量池 */
         echo '<div class="panel dashpanel"><div class="paneltop"><h3>流量池</h3><span class="muted small">' . pct_text($usageRate) . ' 已用</span></div>';
         echo '<div class="progress big"><i class="' . ($usageRate >= 90 ? 'bad' : ($usageRate >= 75 ? 'warn' : '')) . '" style="width:' . pct_width($usageRate) . '"></i></div>';
-        echo '<div class="poolrow"><div><span>总配额</span><b>' . gb_text($totalQuota) . '</b></div>';
-        echo '<div><span>已用</span><b>' . gb_text($totalUsed) . '</b></div>';
-        echo '<div><span>剩余</span><b>' . gb_text(max(0, $totalQuota - $totalUsed)) . '</b></div>';
+        echo '<div class="poolrow"><div><span>总配额</span><b>' . gb_html($totalQuota) . '</b></div>';
+        echo '<div><span>已用</span><b>' . gb_html($totalUsed) . '</b></div>';
+        echo '<div><span>剩余</span><b>' . gb_html(max(0, $totalQuota - $totalUsed)) . '</b></div>';
         echo '<div><span>7 天内到期</span><b class="' . ($expiring ? 'warn' : '') . '">' . $expiring . ' 人</b></div>';
         echo '<div><span>异常/停用</span><b class="' . ($abnormal ? 'bad' : '') . '">' . $abnormal . ' 人</b></div></div></div>';
 

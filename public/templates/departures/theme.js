@@ -492,8 +492,11 @@
       if (cur !== tgt || Math.abs(turnTarget - turn) > 0.01) raf = requestAnimationFrame(tick);
     }
     function progress() {
-      var max = document.documentElement.scrollHeight - window.innerHeight;
-      return max > 0 ? Math.max(0, Math.min(1, window.scrollY / max)) : 0;
+      var raw = document.documentElement.scrollHeight - window.innerHeight;
+      /* 短页面给一个最小行程：否则滑动一点就走完整条航线，飞机看起来在飞 */
+      var min = Math.max(900, window.innerHeight * 1.4);
+      var max = Math.max(raw, min);
+      return Math.max(0, Math.min(1, (window.scrollY || 0) / max));
     }
     function onScroll() {
       var p = progress();
@@ -534,4 +537,36 @@
       }
     }
   })();
+  
+  /* 16. :has() 不支持时的兜底（QQ/X5 旧内核） */
+  (function pickFallback() {
+    function sync(root) {
+      var picks = root.querySelectorAll('.regionpick .pick');
+      for (var i = 0; i < picks.length; i++) {
+        var inp = picks[i].querySelector('input');
+        if (!inp) continue;
+        if (inp.checked) {
+          picks[i].classList.add('is-on');
+          picks[i].style.color = '#0D0D0C';
+          picks[i].style.webkitTextFillColor = '#0D0D0C';
+        } else {
+          picks[i].classList.remove('is-on');
+          picks[i].style.color = '';
+          picks[i].style.webkitTextFillColor = '';
+        }
+      }
+    }
+    var roots = document.querySelectorAll('.regionpick');
+    for (var i = 0; i < roots.length; i++) {
+      if (roots[i].querySelector('.region-chip')) roots[i].classList.add('is-chips');
+      sync(roots[i]);
+    }
+    document.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var rp = t.closest('.regionpick');
+      if (rp) sync(rp);
+    });
   })();
+
+})();
