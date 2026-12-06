@@ -103,7 +103,7 @@ $arw   = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-widt
   <div class="dp-steps">
     <div class="dp-step"><span class="g">GATE 01</span><b>选票</b><p>挑一个行李额与有效期合适的套餐，点进去。</p></div>
     <div class="dp-step"><span class="g">GATE 02</span><b>支付</b><p>在线支付，自动出票，订单页立即显示订阅。</p></div>
-    <div class="dp-step"><span class="g">GATE 03</span><b>登机</b><p>复制订阅链接导入客户端，扫码或一键导入即可。</p></div>
+    <div class="dp-step"><span class="g">GATE 03</span><b>登机</b><p>复制订阅链接导入客户端，扫码或一键导入即可。</p><a class="dp-step-link" href="/tutorial">查看使用教程 <?= $arw ?></a></div>
   </div>
 </section>
 

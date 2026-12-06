@@ -35,6 +35,10 @@ function page_head(string $title, array $opt = []): void {
     }
     $__tplId = tpl_active();
     echo '<link rel="stylesheet" href="' . tpl_asset_url($__tplId, 'theme.css', '/assets/signal.css') . '">';
+    if (is_file(tpl_root() . '/' . $__tplId . '/night.css')) {
+        echo '<link rel="stylesheet" href="' . tpl_asset_url($__tplId, 'night.css', '/assets/signal.css') . '">';
+        echo '<script>try{if(localStorage.getItem("dp-theme")==="night"){document.documentElement.setAttribute("data-theme","night");var __m=document.querySelector("meta[name=theme-color]");if(__m)__m.setAttribute("content","#0D0D0C");}}catch(e){}</script>';
+    }
     if ($__adminArea) echo '<link rel="stylesheet" href="' . tpl_asset_url($__tplId, 'admin.css', '/assets/admin.css') . '">';
     echo '</head><body>';
     if (!empty($opt['video'])) {
@@ -158,6 +162,9 @@ function nav(array $opt = []): void {
     }
     echo '</nav>';
     echo '<div class="headright">';
+    if (is_file(tpl_root() . '/' . tpl_active() . '/night.css')) {
+        echo '<button class="themetog" id="themetog" type="button" aria-label="切换夜间模式" title="切换夜间模式"><i class="t-ico">☾</i><span class="t-txt">夜间</span></button>';
+    }
     echo $adminPage ? '<a class="btn sm" href="/">返回前台</a>' : '<a class="btn" href="/#plans">立即开始</a>';
     echo '<button class="menubtn" id="menubtn" aria-label="菜单" aria-expanded="false"><i></i><i></i><i></i></button>';
     echo '</div></div></div></header>';
@@ -1977,7 +1984,7 @@ elseif ($path === '/admin/settings') {
             if ($tid === '') $tid = 'tpl-' . substr(md5($tname . microtime()), 0, 6);
             $tdir = tpl_root() . '/' . $tid;
             if (!is_dir($tdir)) @mkdir($tdir, 0755, true);
-            foreach (['theme.css', 'theme.js', 'home.php', 'admin.css', 'preview.jpg', 'preview.png'] as $f) {
+            foreach (['theme.css', 'theme.js', 'home.php', 'admin.css', 'night.css', 'preview.jpg', 'preview.png'] as $f) {
                 $c = $zip->getFromName($base . $f);
                 if ($c !== false) @file_put_contents($tdir . '/' . $f, $c);
             }
@@ -1988,7 +1995,7 @@ elseif ($path === '/admin/settings') {
             @unlink($tdir . '/theme.zip');
             $out = new ZipArchive();
             if ($out->open($tdir . '/theme.zip', ZipArchive::CREATE | ZipArchive::OVERWRITE) === true) {
-                foreach (['template.json', 'theme.css', 'theme.js', 'home.php', 'admin.css', 'preview.jpg', 'preview.png'] as $f) if (is_file($tdir . '/' . $f)) $out->addFile($tdir . '/' . $f, $f);
+                foreach (['template.json', 'theme.css', 'theme.js', 'home.php', 'admin.css', 'night.css', 'preview.jpg', 'preview.png'] as $f) if (is_file($tdir . '/' . $f)) $out->addFile($tdir . '/' . $f, $f);
                 $out->close();
             }
             @chmod($tdir, 0755);

@@ -1,0 +1,118 @@
+/* ============================================================
+   DEPARTURES / NIGHT — 夜间模式
+   只是在 html[data-theme="night"] 下换一套令牌 + 反转浅色面
+   ============================================================ */
+
+html[data-theme="night"]{
+  --paper:#0D0D0C;
+  --paper-2:#161614;
+  --ink:#F3F0E7;
+  --ink-2:#C9C4B8;
+  --ink-3:#9C9689;
+  --amber:#F2703F;
+  --amber-ink:#F2703F;
+  --line:rgba(243,240,231,.72);
+  --line-soft:rgba(243,240,231,.16);
+  --line-faint:rgba(243,240,231,.07);
+  --field:rgba(255,255,255,.06);
+  --field-border:rgba(243,240,231,.16);
+  --glass:rgba(13,13,12,.90);
+  --glass-2:rgba(255,255,255,.08);
+  --danger:#FF8A80;
+  --danger-bg:rgba(255,138,128,.10);
+  color-scheme:dark;
+}
+html[data-theme="night"],html[data-theme="night"] body{background:#0D0D0C;color:var(--ink)}
+html[data-theme="night"] ::selection{background:var(--amber);color:#0D0D0C}
+
+/* 顶部栏 */
+html[data-theme="night"] .sitehead.scrolled{background:rgba(13,13,12,.93)}
+html[data-theme="night"] .drawer{background:#121210;border-left:1px solid var(--line-soft)}
+
+/* 浅色面板 -> 半透明暗面 */
+html[data-theme="night"] .panel,
+html[data-theme="night"] .alert,
+html[data-theme="night"] .dlcard,
+html[data-theme="night"] details.fold,
+html[data-theme="night"] .substats>div,
+html[data-theme="night"] .qrbox,
+html[data-theme="night"] .dp-info-row>div{background:rgba(255,255,255,.045)}
+html[data-theme="night"] .qrbox{background:#fff}
+html[data-theme="night"] .dp-ticket{background:var(--paper-2)}
+
+/* 表单 */
+html[data-theme="night"] input,
+html[data-theme="night"] textarea,
+html[data-theme="night"] select{
+  background:rgba(255,255,255,.06);border-color:rgba(243,240,231,.18);color:var(--ink);
+}
+html[data-theme="night"] input::placeholder,
+html[data-theme="night"] textarea::placeholder{color:#8E897D}
+html[data-theme="night"] select option{background:#161614;color:var(--ink)}
+
+/* 按钮：填色层是琥珀，文字必须回到深色 */
+html[data-theme="night"] .btn:hover,
+html[data-theme="night"] .btnx:hover,
+html[data-theme="night"] .dp-btn:hover,
+html[data-theme="night"] .btn:focus,
+html[data-theme="night"] .btnx:focus,
+html[data-theme="night"] .dp-btn:focus,
+html[data-theme="night"] .btn:active,
+html[data-theme="night"] .btnx:active,
+html[data-theme="night"] .dp-btn:active{color:#0D0D0C}
+html[data-theme="night"] .btn.ghost:hover,
+html[data-theme="night"] .btnx.ghost:hover,
+html[data-theme="night"] .dp-btn.ghost:hover,
+html[data-theme="night"] .btn.ghost:focus,
+html[data-theme="night"] .btnx.ghost:focus,
+html[data-theme="night"] .dp-btn.ghost:focus{color:#0D0D0C}
+
+/* 机场大屏 / 登机牌细节 */
+html[data-theme="night"] .dp-board,
+html[data-theme="night"] .dp-row{border-color:var(--line-soft)}
+html[data-theme="night"] .dp-row:hover{background:rgba(242,112,63,.08)}
+html[data-theme="night"] .dp-ticket::before,
+html[data-theme="night"] .dp-ticket::after{background:#0D0D0C}
+html[data-theme="night"] .dp-stub{border-left:1px dashed var(--line-soft)}
+html[data-theme="night"] .dp-cta{background:transparent}
+
+/* 图片/截图类不做反相 */
+html[data-theme="night"] .preview img,
+html[data-theme="night"] .tplprev img{filter:none}
+
+/* 夜间切换按钮 */
+.themetog{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 13px;
+  border:1px solid var(--line-soft);background:transparent;color:var(--ink-2);
+  font-family:var(--mono);font-size:9px;letter-spacing:.12em;text-transform:uppercase;
+  cursor:pointer;border-radius:0;transition:color .25s,border-color .25s,background .25s}
+.themetog:hover{color:var(--ink);border-color:var(--ink)}
+.themetog .t-ico{font-size:13px;line-height:1;font-style:normal}
+.themetog:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+@media(max-width:980px){.themetog{padding:0 10px}.themetog .t-txt{display:none}}
+
+/* 黑色横带（出发大屏 / 收尾 CTA）：夜间保持纯黑，文字换成亮面 */
+html[data-theme="night"] .dp-board,
+html[data-theme="night"] .dp-cta{background:#000;color:var(--ink)}
+html[data-theme="night"] .dp-row .dest{color:var(--ink)}
+html[data-theme="night"] .dp-row .dest i{color:rgba(243,240,231,.56)}
+html[data-theme="night"] .dp-board-hd{color:rgba(243,240,231,.56);border-bottom-color:rgba(243,240,231,.18)}
+html[data-theme="night"] .dp-board .no{color:var(--amber)}
+html[data-theme="night"] .dp-cta h2{color:var(--ink)}
+html[data-theme="night"] .dp-cta p{color:rgba(243,240,231,.62)}
+html[data-theme="night"] .dp-cta-k{color:var(--amber)}
+html[data-theme="night"] .dp-btn.dark,
+html[data-theme="night"] .dp-btn.dark:hover{background-color:var(--amber);border-color:var(--amber);color:#0D0D0C}
+
+/* 琥珀信息带：夜间文字必须回到深色 */
+html[data-theme="night"] .dp-info,
+html[data-theme="night"] .dp-info-row{color:#0D0D0C}
+html[data-theme="night"] .dp-info-row span{color:rgba(13,13,12,.66)}
+html[data-theme="night"] .dp-info-row>div{border-right-color:rgba(13,13,12,.20)}
+/* 登机牌上的琥珀小标签 */
+html[data-theme="night"] .tk-title i{color:#0D0D0C}
+/* 页脚 */
+html[data-theme="night"] .sitefoot{background:#000;color:var(--ink)}
+html[data-theme="night"] .sitefoot a,
+html[data-theme="night"] .footbrand span{color:var(--ink-2)}
+html[data-theme="night"] .sitefoot a:hover{color:var(--ink)}
+html[data-theme="night"] .footnote{color:var(--ink-3)}

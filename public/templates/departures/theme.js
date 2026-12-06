@@ -246,4 +246,38 @@
   document.querySelectorAll('.rv').forEach(function (el) {
     el.addEventListener('transitionend', function () { el.style.willChange = 'auto'; }, { once: true });
   });
+
+  /* 14. 夜间模式切换（localStorage 记忆，跨页面保持） */
+  (function themeToggle() {
+    var KEY = 'dp-theme';
+    var root = document.documentElement;
+    var btn = document.getElementById('themetog');
+    var meta = document.querySelector('meta[name="theme-color"]');
+    function paint(mode) {
+      var night = mode === 'night';
+      if (night) root.setAttribute('data-theme', 'night');
+      else root.removeAttribute('data-theme');
+      if (meta) meta.setAttribute('content', night ? '#0D0D0C' : '#F5F2E9');
+      if (btn) {
+        var ico = btn.querySelector('.t-ico');
+        var txt = btn.querySelector('.t-txt');
+        if (ico) ico.textContent = night ? '☀' : '☾';
+        if (txt) txt.textContent = night ? '日间' : '夜间';
+        btn.setAttribute('aria-label', night ? '切换到日间模式' : '切换到夜间模式');
+        btn.setAttribute('title', night ? '切换到日间模式' : '切换到夜间模式');
+        btn.setAttribute('aria-pressed', night ? 'true' : 'false');
+      }
+    }
+    var stored = 'day';
+    try { stored = localStorage.getItem(KEY) === 'night' ? 'night' : 'day'; } catch (e) {}
+    paint(root.getAttribute('data-theme') === 'night' ? 'night' : stored);
+    if (btn) {
+      btn.addEventListener('click', function () {
+        var next = root.getAttribute('data-theme') === 'night' ? 'day' : 'night';
+        paint(next);
+        try { localStorage.setItem(KEY, next); } catch (e) {}
+      });
+    }
+  })();
+
 })();

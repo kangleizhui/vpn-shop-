@@ -25,7 +25,7 @@ h1,h2,h3,b{color:var(--ink)}
 .kpi{position:relative;padding:22px 22px 24px;border:none !important;border-right:1px solid var(--line) !important;
   border-bottom:1px solid var(--line) !important;background:transparent !important;border-radius:0 !important;
   box-shadow:none !important;transition:background .25s}
-.kpi:hover{background:rgba(232,162,0,.07) !important}
+.kpi:hover{background:rgba(228,87,46,.07) !important}
 .kpi .lbl{display:block;font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;
   color:var(--ink-2) !important;font-weight:500;margin:0 0 12px}
 .kpi .big{display:block;font-size:clamp(26px,2.4vw,38px);font-weight:300 !important;letter-spacing:-.045em;
@@ -61,7 +61,7 @@ table th{font-family:var(--mono) !important;font-size:10px !important;letter-spa
 table td{padding:13px 10px !important;border-bottom:1px solid var(--line-faint) !important;
   color:var(--ink-2) !important;background:transparent !important}
 table tr:last-child td{border-bottom:0 !important}
-table tbody tr:hover td{background:rgba(232,162,0,.08) !important;color:var(--ink) !important}
+table tbody tr:hover td{background:rgba(228,87,46,.08) !important;color:var(--ink) !important}
 .dashtable td,.dashtable th{padding:10px 8px !important;font-size:12.5px}
 
 /* ---------- filter bar ---------- */
@@ -119,7 +119,7 @@ select{appearance:none;-webkit-appearance:none;background-image:linear-gradient(
 .dp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
 .dp-dow{font-family:var(--mono);font-size:8.5px;letter-spacing:.08em;color:var(--ink-3) !important;text-align:center;padding:4px 0;text-transform:uppercase}
 .dp-day{display:grid;place-items:center;height:32px;font-size:12px;color:var(--ink-2) !important;cursor:pointer;border:0;background:none}
-.dp-day:hover{background:rgba(232,162,0,.35) !important;color:var(--ink) !important}
+.dp-day:hover{background:rgba(228,87,46,.35) !important;color:var(--ink) !important}
 .dp-day.on{background:var(--ink) !important;color:var(--paper) !important}
 .dp-day.today{box-shadow:inset 0 -2px 0 var(--amber)}
 .dp-day.ghost,.dp-day.muted{color:var(--ink-3) !important;opacity:.45}
@@ -132,7 +132,7 @@ details.fold{background:rgba(255,255,255,.45) !important;border:1px solid var(--
 details.fold>summary{background:transparent !important;color:var(--ink) !important;font-size:14px !important;
   padding:15px 20px !important;border-bottom:1px solid transparent}
 details.fold[open]>summary{border-bottom-color:var(--line-faint)}
-details.fold>summary::after{color:var(--amber) !important}
+details.fold>summary::after{color:var(--amber-ink) !important}
 details.fold .foldbody{background:transparent !important;padding:18px 20px 24px !important;border-top:0 !important}
 .fold .row,.fold .row2{color:var(--ink)}
 
@@ -146,7 +146,7 @@ details.fold .foldbody{background:transparent !important;padding:18px 20px 24px 
 .method>summary,.method .method-hd{display:flex;align-items:center;gap:8px;padding:12px 14px;cursor:pointer;font-size:13px;list-style:none}
 .dev{border-top:1px solid var(--line-faint);padding:14px;background:rgba(255,255,255,.35)}
 .methodbody{padding:12px 0 0;font-size:12.5px;color:var(--ink-2)}
-.needbox{border:1px dashed var(--line-soft);background:rgba(232,162,0,.08);padding:12px 14px;margin:8px 0 0;
+.needbox{border:1px dashed var(--line-soft);background:rgba(228,87,46,.08);padding:12px 14px;margin:8px 0 0;
   font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--ink-2)}
 .navrow{display:flex;gap:8px;align-items:center;margin:0 0 8px}
 .navrow input{flex:1;min-width:0}
@@ -169,7 +169,7 @@ details.fold .foldbody{background:transparent !important;padding:18px 20px 24px 
 
 /* ---------- template cards ---------- */
 .tplup{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:16px;border:1px dashed var(--line-soft);
-  background:rgba(232,162,0,.06);margin:0 0 18px}
+  background:rgba(228,87,46,.06);margin:0 0 18px}
 .tplup input[type=file]{max-width:260px;font-size:11.5px;color:var(--ink-2);border:0;background:none !important;padding:0 !important}
 .tplgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(238px,1fr));gap:14px}
 .tplcard{border:1px solid var(--line-soft) !important;background:rgba(255,255,255,.6) !important;padding:0 !important;
@@ -236,10 +236,10 @@ code,.mono{font-family:var(--mono);font-size:11.5px;background:rgba(17,17,16,.06
    对比度修复：字与底色同色 / 白字白底 / 箭头隐形
    ============================================================ */
 :root{
-  --ink-3:#3E3A33;   /* 次要文字：纸底上约 4:1 */
-  --ink-2:#2F2B26;
-  --muted:#4E4A42;
-  --dim:#4E4A42;
+  --ink-3:var(--ink-3);   /* 次要文字：纸底上约 4:1 */
+  --ink-2:var(--ink-2);
+  --muted:var(--ink-3);
+  --dim:var(--ink-3);
 }
 /* 原生下拉：选项不能白字 */
 option,optgroup{background:var(--paper) !important;color:var(--ink) !important}
@@ -442,3 +442,75 @@ form.filterbar,form.panel.filterbar{
   .row2{gap:10px !important}
   label.row{margin-top:0 !important;align-self:start !important}
 }
+
+/* ============================================================
+   夜间模式（与前台共用一个 localStorage 开关）
+   ============================================================ */
+html[data-theme="night"]{
+  --paper:#0D0D0C;--paper-2:#161614;
+  --ink:#F3F0E7;--ink-2:#CFCABE;--ink-3:#9C9689;
+  --amber:#F2703F;--amber-ink:#F2703F;
+  --line:rgba(243,240,231,.42);--line-soft:rgba(243,240,231,.16);--line-faint:rgba(243,240,231,.07);
+  --danger:#FF8A80;
+  color-scheme:dark;
+}
+html[data-theme="night"],html[data-theme="night"] body{background:#0D0D0C !important;color:#F3F0E7 !important}
+html[data-theme="night"] .sitehead.scrolled{background:rgba(13,13,12,.94) !important}
+html[data-theme="night"] .panel{background:rgba(255,255,255,.045) !important;border-color:rgba(243,240,231,.14) !important}
+html[data-theme="night"] input[type=text],html[data-theme="night"] input[type=email],
+html[data-theme="night"] input[type=password],html[data-theme="night"] input[type=number],
+html[data-theme="night"] input[type=tel],html[data-theme="night"] input[type=url],
+html[data-theme="night"] input[type=search],html[data-theme="night"] input[type=date],
+html[data-theme="night"] input[type=time],html[data-theme="night"] select,html[data-theme="night"] textarea{
+  background:rgba(255,255,255,.06) !important;border-color:rgba(243,240,231,.18) !important;color:#F3F0E7 !important}
+html[data-theme="night"] input::placeholder,html[data-theme="night"] textarea::placeholder{color:#8E897D !important}
+html[data-theme="night"] option,html[data-theme="night"] optgroup{background:#161614 !important;color:#F3F0E7 !important}
+html[data-theme="night"] .nsel-btn,html[data-theme="night"] .dp-btn{
+  background:rgba(255,255,255,.06) !important;color:#F3F0E7 !important;border-color:rgba(243,240,231,.18) !important}
+html[data-theme="night"] .nsel-btn:hover,html[data-theme="night"] .dp-btn:hover,
+html[data-theme="night"] .nsel-btn:focus,html[data-theme="night"] .dp-btn:focus{
+  background:rgba(255,255,255,.10) !important;border-color:#F3F0E7 !important}
+html[data-theme="night"] .nsel-menu{background:#161614 !important;border-color:rgba(243,240,231,.24) !important}
+html[data-theme="night"] .nsel-item{color:#DBD6CB !important}
+html[data-theme="night"] .nsel-item:hover{background:var(--amber) !important;color:#0D0D0C !important}
+html[data-theme="night"] .nsel-item.on{background:#F3F0E7 !important;color:#0D0D0C !important}
+html[data-theme="night"] .tag,html[data-theme="night"] .pill{
+  background:rgba(255,255,255,.07) !important;color:#DCD7CC !important;border-color:rgba(243,240,231,.20) !important}
+html[data-theme="night"] .tag.ok,html[data-theme="night"] .pill.ok{background:#F3F0E7 !important;color:#0D0D0C !important;border-color:#F3F0E7 !important}
+html[data-theme="night"] .tag.bad,html[data-theme="night"] .tag.failed{background:rgba(255,138,128,.12) !important;color:#FF8A80 !important;border-color:rgba(255,138,128,.40) !important}
+html[data-theme="night"] table td{color:#D8D3C8 !important}
+html[data-theme="night"] table tbody tr:hover td{background:rgba(242,112,63,.09) !important;color:#F3F0E7 !important}
+html[data-theme="night"] .alert{background:rgba(255,255,255,.05) !important;color:#EDE9DF !important;border-color:rgba(243,240,231,.16) !important}
+html[data-theme="night"] .alert.warn{background:rgba(242,112,63,.10) !important;color:#FFB08F !important;border-color:rgba(242,112,63,.35) !important}
+html[data-theme="night"] .alert.ok{background:rgba(120,255,170,.08) !important;color:#A6E8BE !important;border-color:rgba(120,255,170,.28) !important}
+html[data-theme="night"] .alert.err,html[data-theme="night"] .alert.bad{background:rgba(255,138,128,.10) !important;color:#FF9E95 !important;border-color:rgba(255,138,128,.32) !important}
+html[data-theme="night"] .btn:hover,html[data-theme="night"] .btn:focus,html[data-theme="night"] .btn:active{color:#0D0D0C !important}
+html[data-theme="night"] .btn.ghost:hover,html[data-theme="night"] .btn.ghost:focus,html[data-theme="night"] .btn.ghost:active{color:#0D0D0C !important}
+html[data-theme="night"] .cbar i{background:#E8E3D7 !important}
+html[data-theme="night"] .cbar.today i{background:var(--amber) !important}
+html[data-theme="night"] .dashpanel,html[data-theme="night"] .dash2col{background:transparent !important}
+
+/* 夜间：模板卡片 */
+html[data-theme="night"] .tplcard{background:rgba(255,255,255,.05) !important;border-color:rgba(243,240,231,.16) !important}
+html[data-theme="night"] .tplprev{background:#111 !important;border-bottom-color:rgba(243,240,231,.10) !important}
+
+/* 夜间：设置页的折叠块/方法块/设备块统一用实体深色，避免半透明白叠成灰色 */
+html[data-theme="night"] details.fold,
+html[data-theme="night"] details.method,
+html[data-theme="night"] div.dev,
+html[data-theme="night"] .panel,
+html[data-theme="night"] .alert,
+html[data-theme="night"] .tplcard{
+  background:#151513 !important;
+  border-color:rgba(243,240,231,.13) !important;
+}
+html[data-theme="night"] details.fold .foldbody,
+html[data-theme="night"] details.fold details.fold,
+html[data-theme="night"] .fold .fold,
+html[data-theme="night"] div.dev div.dev{background:transparent !important}
+html[data-theme="night"] details.fold>summary{background:transparent !important}
+html[data-theme="night"] details.method>summary{background:transparent !important;color:var(--ink) !important}
+html[data-theme="night"] .tplprev{background:#101010 !important;border-bottom-color:rgba(243,240,231,.10) !important}
+html[data-theme="night"] details.fold>summary{border-bottom:1px solid rgba(243,240,231,.08) !important}
+html[data-theme="night"] details.fold[open]>summary{border-bottom-color:rgba(243,240,231,.10) !important}
+html[data-theme="night"] .panel:hover,html[data-theme="night"] details.fold:hover{border-color:rgba(243,240,231,.20) !important}
