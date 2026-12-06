@@ -236,8 +236,6 @@ code,.mono{font-family:var(--mono);font-size:11.5px;background:rgba(17,17,16,.06
    对比度修复：字与底色同色 / 白字白底 / 箭头隐形
    ============================================================ */
 :root{
-  --ink-3:var(--ink-3);   /* 次要文字：纸底上约 4:1 */
-  --ink-2:var(--ink-2);
   --muted:var(--ink-3);
   --dim:var(--ink-3);
 }

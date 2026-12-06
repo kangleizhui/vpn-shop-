@@ -2029,6 +2029,13 @@ elseif ($path === '/admin/settings') {
         }
 
         // 系统更新
+        if ($act === 'set_channel') {
+            $c = (($_POST['channel'] ?? '') === 'beta') ? 'beta' : 'stable';
+            set_setting('update_channel', $c);
+            upd_clear_cache();
+            flash('更新通道已切换为' . ($c === 'beta' ? '测试版（vpn-shop-wzb）' : '稳定版（vpn-shop-）') . '，点「检查更新」获取最新版本', 'ok');
+            redirect('/admin/settings');
+        }
         if ($act === 'check_update') {
             $info = upd_check(true);
             if (!empty($info['ok'])) {
@@ -2400,11 +2407,24 @@ elseif ($path === '/admin/settings') {
         $uNew = $uchk ? upd_has_new($ust, $uchk) : false;
         echo '<div class="panel" style="margin-top:16px">';
         echo '<h3>系统更新</h3>';
+        $uch = upd_channel();
+        echo '<form method="post" class="updch">' . csrf_field()
+            . '<input type="hidden" name="act" value="set_channel">'
+            . '<p class="updch-t">更新通道</p>'
+            . '<div class="updch-opts">'
+            . '<label class="updch-opt"><input type="radio" name="channel" value="stable"' . ($uch === 'stable' ? ' checked' : '') . '>'
+            . '<span class="updch-n">稳定版</span><span class="updch-r">vpn-shop-</span></label>'
+            . '<label class="updch-opt"><input type="radio" name="channel" value="beta"' . ($uch === 'beta' ? ' checked' : '') . '>'
+            . '<span class="updch-n">测试版</span><span class="updch-r">vpn-shop-wzb</span></label>'
+            . '</div>'
+            . '<button class="btn ghost updch-btn" type="submit">切换通道</button>'
+            . '<p class="updch-note">稳定版只收验证过的改动；测试版功能最新，可能带尚未验证的改动。切换后需重新检查更新。</p>'
+            . '</form>';
         echo '<p class="muted small" style="margin:0 0 10px">当前版本 v' . e($ust['version'])
             . ($ust['sha'] !== '' ? ' · ' . e(substr($ust['sha'], 0, 7)) : '')
             . ($ust['time'] !== '' ? ' · 更新于 ' . e($ust['time']) : '') . '</p>';
         if ($uchk) {
-            echo '<p class="small" style="margin:0 0 8px">GitHub 最新：<b>v' . e($uchk['version']) . '</b>'
+            echo '<p class="small" style="margin:0 0 8px">GitHub 最新（' . e(upd_channel_name()) . '）：<b>v' . e($uchk['version']) . '</b>'
                 . ($uchk['sha'] !== '' ? ' · ' . e(substr($uchk['sha'], 0, 7)) : '')
                 . ($uchk['date'] !== '' ? ' · ' . e(substr(str_replace('T', ' ', (string)$uchk['date']), 0, 16)) : '') . '</p>';
             if (!empty($uchk['note'])) {
