@@ -183,6 +183,18 @@
       if (!href || href.charAt(0) !== '/' || href.charAt(1) === '/') return;
       if (a.target === '_blank' || a.hasAttribute('download') || a.hasAttribute('data-no-transition')) return;
       if (a.host && a.host !== location.host) return;
+      var url = null;
+      try { url = new URL(a.href, location.href); } catch (err) {}
+      if (url && url.pathname === location.pathname && url.hash) {
+        var target = document.getElementById(url.hash.slice(1));
+        if (target) {
+          e.preventDefault();
+          document.body.classList.remove('out');
+          target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+          try { history.replaceState(null, '', url.hash); } catch (e2) {}
+          return;
+        }
+      }
       e.preventDefault();
       document.body.classList.add('out');
       setTimeout(function () { location.href = href; }, 190);
