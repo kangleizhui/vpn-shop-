@@ -692,3 +692,11 @@ main.pj-enter{animation:pjIn .4s cubic-bezier(.2,.8,.2,1) both}
   .orderitem>div:first-child{font-size:12.5px}
   .orderitem .pill{padding-left:5px;padding-right:5px;font-size:8.5px}
 }
+
+/* 订阅页二维码：服务端 PNG，尺寸固定 */
+.qrbox img.qrimg{width:196px;height:196px;display:block;image-rendering:pixelated}
+
+/* 支付二维码：服务端 PNG */
+.qrpay .payqr-img{display:inline-block;background:#fff;padding:14px;border-radius:14px;line-height:0;box-shadow:0 10px 30px -12px rgba(0,0,0,.5)}
+.qrpay .payqr-img img{width:220px;height:220px;display:block}
+@media (max-width:380px){.qrpay .payqr-img img{width:190px;height:190px}}
