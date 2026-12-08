@@ -1358,26 +1358,39 @@ elseif ($path === '/admin') {
         $tvU  = explode(' ', gb_text($usedToday), 2);
         $tvA  = explode(' ', gb_text($totalUsed), 2);
         $kpis = [
-            ['用户总数', count(array_unique(array_column($rows, 'email'))), '人', ''],
-            ['在线用户', $online, '人', $online ? 'ok' : ''],
-            ['今日流量', $tvU[0], $tvU[1] ?? 'GB', ''],
-            ['累计流量', $tvA[0], $tvA[1] ?? 'GB', ''],
-            ['今日收入', '¥' . number_format($revToday, 2), '', $revToday > 0 ? 'ok' : ''],
-            ['累计收入', '¥' . number_format($revTotal, 2), '', ''],
+            ['用户总数', count(array_unique(array_column($rows, 'email'))), '人', '', '/admin/users'],
+            ['在线用户', $online, '人', $online ? 'ok' : '', '/admin/users?state=online'],
+            ['今日流量', $tvU[0], $tvU[1] ?? 'GB', '', '/admin/users'],
+            ['累计流量', $tvA[0], $tvA[1] ?? 'GB', '', '/admin/users'],
+            ['今日收入', '¥' . number_format($revToday, 2), '', $revToday > 0 ? 'ok' : '', '/admin/orders'],
+            ['累计收入', '¥' . number_format($revTotal, 2), '', '', '/admin/orders'],
         ];
         foreach ($kpis as $k) {
-            echo '<div class="kpi ' . $k[3] . '"><div class="lbl">' . e($k[0]) . '</div><div class="big">' . e((string)$k[1]) . '<em>' . e($k[2]) . '</em></div></div>';
+            $kcls = trim('kpi ' . $k[3]);
+            $kinner = '<div class="lbl">' . e($k[0]) . '</div><div class="big">' . e((string)$k[1]) . '<em>' . e($k[2]) . '</em></div>';
+            if (!empty($k[4])) {
+                echo '<a class="' . $kcls . '" href="' . e($k[4]) . '">' . $kinner . '</a>';
+            } else {
+                echo '<div class="' . $kcls . '">' . $kinner . '</div>';
+            }
         }
         echo '</div>';
 
         /* 流量池 */
         echo '<div class="panel dashpanel"><div class="paneltop"><h3>流量池</h3><span class="muted small">' . pct_text($usageRate) . ' 已用</span></div>';
         echo '<div class="progress big"><i class="' . ($usageRate >= 90 ? 'bad' : ($usageRate >= 75 ? 'warn' : '')) . '" style="width:' . pct_width($usageRate) . '"></i></div>';
-        echo '<div class="poolrow"><div><span>总配额</span><b>' . gb_html($totalQuota) . '</b></div>';
-        echo '<div><span>已用</span><b>' . gb_html($totalUsed) . '</b></div>';
-        echo '<div><span>剩余</span><b>' . gb_html(max(0, $totalQuota - $totalUsed)) . '</b></div>';
-        echo '<div><span>7 天内到期</span><b class="' . ($expiring ? 'warn' : '') . '">' . $expiring . ' 人</b></div>';
-        echo '<div><span>异常/停用</span><b class="' . ($abnormal ? 'bad' : '') . '">' . $abnormal . ' 人</b></div></div></div>';
+        $poolItems = [
+            ['总配额', gb_html($totalQuota), '', '/admin/users'],
+            ['已用', gb_html($totalUsed), '', '/admin/users'],
+            ['剩余', gb_html(max(0, $totalQuota - $totalUsed)), '', '/admin/users'],
+            ['7 天内到期', $expiring . ' 人', $expiring ? 'warn' : '', '/admin/users?state=expiring'],
+            ['异常/停用', $abnormal . ' 人', $abnormal ? 'bad' : '', '/admin/users?state=abnormal'],
+        ];
+        echo '<div class="poolrow">';
+        foreach ($poolItems as $it) {
+            echo '<a class="poolitem" href="' . e($it[3]) . '"><span>' . e($it[0]) . '</span><b class="' . $it[2] . '">' . $it[1] . '</b></a>';
+        }
+        echo '</div></div></div>';
 
         /* 趋势 */
         echo '<div class="panel dashpanel"><div class="paneltop"><h3>近 14 天流量</h3><span class="muted small">单位 GB</span></div>';
@@ -1431,7 +1444,8 @@ elseif ($path === '/admin') {
             $leftCls = $days < 0 ? 'bad' : ($days <= 7 ? 'warn' : '');
             $stMap = ['active' => ['正常', 'ok'], 'exhausted' => ['流量用尽', 'bad'], 'expired' => ['已到期', 'bad']];
             [$stTxt, $stCls] = $stMap[$r['status']] ?? [$r['status'], ''];
-            echo '<tr><td><b>' . e($r['email']) . '</b></td>';
+            $mailUrl = trim((string)$r['email']) !== '' ? '/admin/users/' . rawurlencode((string)$r['email']) : '/admin/users';
+            echo '<tr><td><a href="' . e($mailUrl) . '"><b>' . e($r['email']) . '</b></a></td>';
             echo '<td><span class="pill">' . e($r['label']) . '</span></td>';
             echo '<td><div class="mrow"><span>' . e(gb_text($r['used'])) . ' / ' . ($r['quota'] > 0 ? e(gb_text($r['quota'])) : '不限量') . '</span><span class="muted small">' . pct_text($pct) . '</span></div>';
             echo '<div class="progress"><i class="' . $barCls . '" style="width:' . pct_width($pct) . '"></i></div></td>';
@@ -1700,6 +1714,20 @@ elseif ($path === '/admin/users') {
     unset($u);
     usort($users, function ($a, $b) { return $b['used'] <=> $a['used']; });
 
+    // 打开页面直接读面板实时在线（先算，筛选「在线」要用）
+    try { $liveMap = panel_live_map(); } catch (Throwable $e) { $liveMap = []; }
+    $onlineSinceTs = time() - 60;
+    foreach ($users as &$u) {
+        if ($liveMap) {
+            foreach (($u['uuids'] ?? []) as $uu) {
+                $lv = (string)($liveMap[$uu] ?? '');
+                if ($lv !== '' && $lv > (string)$u['seen']) $u['seen'] = $lv;
+            }
+        }
+        $u['online'] = $u['seen'] !== '' && (strtotime((string)$u['seen']) ?: 0) >= $onlineSinceTs;
+    }
+    unset($u);
+
     // 筛选
     $q     = trim((string)($_GET['q'] ?? ''));
     $type  = (string)($_GET['type'] ?? '');
@@ -1718,23 +1746,12 @@ elseif ($path === '/admin/users') {
         if ($state === 'active' && ($isExp || $isExh)) continue;
         if ($state === 'expired' && !$isExp) continue;
         if ($state === 'exhausted' && !$isExh) continue;
+        if ($state === 'online' && empty($u['online'])) continue;
+        if ($state === 'expiring' && !($expTs > $nowTs && $expTs < $nowTs + 7 * 86400)) continue;
+        if ($state === 'abnormal' && !($isExp || $isExh)) continue;
         $filtered[] = $u;
     }
     $users = $filtered;
-
-    // 打开页面直接读面板实时在线，不等同步
-    try {
-        $liveMap = panel_live_map();
-        if ($liveMap) {
-            foreach ($users as &$u) {
-                foreach (($u['uuids'] ?? []) as $uu) {
-                    $lv = (string)($liveMap[$uu] ?? '');
-                    if ($lv !== '' && $lv > (string)$u['seen']) $u['seen'] = $lv;
-                }
-            }
-            unset($u);
-        }
-    } catch (Throwable $e) {}
 
     page('用户', function () use ($users, $q, $type, $state) {
         echo '<div class="actions" style="justify-content:space-between;align-items:center">';
@@ -1751,18 +1768,20 @@ elseif ($path === '/admin/users') {
         echo '<option value="active"' . ($state === 'active' ? ' selected' : '') . '>正常</option>';
         echo '<option value="expired"' . ($state === 'expired' ? ' selected' : '') . '>已到期</option>';
         echo '<option value="exhausted"' . ($state === 'exhausted' ? ' selected' : '') . '>流量用尽</option>';
+        echo '<option value="online"' . ($state === 'online' ? ' selected' : '') . '>在线</option>';
+        echo '<option value="expiring"' . ($state === 'expiring' ? ' selected' : '') . '>7 天内到期</option>';
+        echo '<option value="abnormal"' . ($state === 'abnormal' ? ' selected' : '') . '>异常/停用</option>';
         echo '</select></label>';
         echo '<div class="actions"><button class="btn">筛选</button><a class="btn ghost" href="/admin/users">重置</a></div>';
         echo '</form>';
         echo '<p class="muted small">共 ' . count($users) . ' 位用户。</p>';
         if (!$users) { echo '<div class="panel"><p class="muted">没有符合条件的用户。带筛选条件时点「重置」看全部。</p></div>'; return; }
-        $onlineSince = time() - 60;
         echo '<table><tr><th>用户</th><th>状态</th><th>类型</th><th>已用 / 总量</th><th>到期</th><th>最近使用</th><th>操作</th></tr>';
         foreach ($users as $u) {
             $pct = $u['quota'] > 0 ? $u['used'] / $u['quota'] * 100 : 0;
             $fresh = $u['expire'] !== '' && strtotime($u['expire']) < time();
-            $isOnline = $u['seen'] !== '' && (strtotime((string)$u['seen']) ?: 0) >= $onlineSince;
-            echo '<tr data-u="' . e(strtolower((string)$u['email'])) . '"><td><b>' . e($u['email']) . '</b></td>';
+            $isOnline = !empty($u['online']);
+            echo '<tr data-u="' . e(strtolower((string)$u['email'])) . '"><td><a href="/admin/users/' . rawurlencode((string)$u['email']) . '"><b>' . e($u['email']) . '</b></a></td>';
             echo '<td class="stcell">' . ($isOnline ? '<span class="pill ok">在线</span>' : '<span class="pill">离线</span>') . '</td>';
             echo '<td>';
             if ($u['pools']) echo '<span class="pill t-all">全地区' . (count($u['pools']) > 1 ? '×' . count($u['pools']) : '') . '</span> ';

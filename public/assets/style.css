@@ -749,3 +749,12 @@ a,button,.nsel-btn{-webkit-tap-highlight-color:var(--accent-16)}
   .updch .updch-n{font-size:12.5px}
   .updch .updch-r{font-size:11px}
 }
+
+/* 概览指标可点击 */
+a.kpi,a.poolitem{color:inherit;text-decoration:none}
+a.kpi{display:block;transition:border-color .18s ease,background .18s ease,transform .18s ease}
+a.kpi:hover{border-color:rgba(255,255,255,.24);background:rgba(255,255,255,.045);transform:translateY(-1px)}
+a.poolitem{display:block;padding:6px 8px;border-radius:10px;transition:background .18s ease}
+a.poolitem:hover{background:rgba(255,255,255,.055)}
+a.kpi:active{transform:none}
+a.kpi:focus-visible,a.poolitem:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

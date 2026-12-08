@@ -496,9 +496,9 @@ option,optgroup{background:#121212 !important;color:#F2F2F2 !important}
 /* ===== 手机端流量池：3+2 栅格，标签与数值不换行 ===== */
 @media (max-width:640px){
   .dashpanel .poolrow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 14px}
-  .dashpanel .poolrow>div{grid-column:span 2;min-width:0}
-  .dashpanel .poolrow>div:nth-child(4),
-  .dashpanel .poolrow>div:nth-child(5){grid-column:span 3}
+  .dashpanel .poolrow>*{grid-column:span 2;min-width:0}
+  .dashpanel .poolrow>*:nth-child(4),
+  .dashpanel .poolrow>*:nth-child(5){grid-column:span 3}
   .dashpanel .poolrow span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .dashpanel .poolrow b{display:block;margin-top:2px;font-size:15px;line-height:1.2;white-space:nowrap}
 }
