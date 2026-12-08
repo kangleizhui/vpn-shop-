@@ -674,7 +674,7 @@ elseif (preg_match('#^/pay/([A-Za-z0-9]+)$#', $path, $m)) {
                . '}).catch(function(){b.disabled=false;b.innerText=t;});}</script>';
         }
         echo '</div>';
-    });
+    }, ['main_class' => 'pay']);
 }
 
 elseif ($path === '/mock-pay' && $_SERVER['REQUEST_METHOD'] === 'POST') {

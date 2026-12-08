@@ -668,3 +668,15 @@ main.pj-enter{animation:pjIn .4s cubic-bezier(.2,.8,.2,1) both}
 @media (min-width:561px) and (max-width:1100px){
   .hero{justify-content:flex-start;min-height:auto;padding:104px 0 28px;padding-top:clamp(96px,12vh,180px)}
 }
+
+/* 支付订单页：手机/平板内容整体上移，确保「我已支付，刷新状态」首屏可见 */
+@media (max-width:1024px){
+  main.wrap.pay{padding-top:96px;padding-bottom:64px}
+  main.wrap.pay .panel.narrow{margin:0 auto;padding:26px 20px;width:100%}
+  main.wrap.pay .panel.narrow h2{font-size:21px;margin:0 0 8px}
+  main.wrap.pay .kv{padding:9px 0}
+  main.wrap.pay .paygroup{margin:10px 0 0}
+  main.wrap.pay .paygroup form{margin:6px 0}
+  main.wrap.pay .btn.wide{margin-top:8px}
+  main.wrap.pay .panel.narrow>p.small{margin:8px 0}
+}
