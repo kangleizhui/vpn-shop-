@@ -659,7 +659,7 @@ main.pj-enter{animation:pjIn .4s cubic-bezier(.2,.8,.2,1) both}
   main.wrap.buy{
     display:flex;flex-direction:column;justify-content:flex-start;
     min-height:100vh;min-height:100svh;
-    padding-top:128px;padding-bottom:48px;
+    padding-top:110px;padding-bottom:48px;
   }
   main.wrap.buy .panel.narrow{margin:0 auto;width:100%}
 }
