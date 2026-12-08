@@ -594,8 +594,8 @@ body.out{opacity:0}
   .ghostband{padding:76px 0}
   .stats-row{grid-template-columns:1fr;gap:38px}
   .steps{grid-template-columns:1fr}
-  .step,.step:nth-child(2),.step:nth-child(3){padding:28px 0;border-right:0;border-bottom:1px solid var(--line-soft)}
-  .step:last-child{border-bottom:0}
+  .steps .step,.steps .step:nth-child(2),.steps .step:nth-child(3){padding:28px 0;border-right:0;border-bottom:1px solid var(--line-soft)}
+  .steps .step:last-child{border-bottom:0}
   .cta{padding:110px 0 100px}
   .panel{padding:26px 20px;border-radius:16px}
   .pagewrap{padding:104px 0 80px}
