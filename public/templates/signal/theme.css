@@ -240,7 +240,7 @@ h1.hero-title .line:nth-child(2)>span{animation-delay:.14s}
 main{animation:pagein .45s ease both}
 #plans{scroll-margin-top:88px}
 @media(max-width:900px){#plans{scroll-margin-top:76px}}
-.sec{position:relative;padding:150px 0;z-index:2;background:#000}
+.sec{position:relative;padding:104px 0;z-index:2;background:#000}
 .sec.tight{padding:110px 0}
 .sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;margin-bottom:64px}
 .sec-index{font-family:var(--mono);font-size:10px;letter-spacing:.24em;color:#8f8f8f;margin-bottom:20px;display:flex;align-items:center;gap:10px}
@@ -555,7 +555,7 @@ body.out{opacity:0}
 @media(min-width:1600px){
   :root{--pad:72px}
   h1.hero-title{font-size:clamp(110px,6.6vw,132px)}
-  .sec{padding:176px 0}
+  .sec{padding:120px 0}
   .sec-title{font-size:clamp(40px,3.6vw,70px)}
   .feat{padding:46px 40px}
   .prow{padding:30px 10px}
@@ -601,6 +601,9 @@ body.out{opacity:0}
   .pagewrap{padding:104px 0 80px}
 }
 @media(max-width:560px){
+  .hero{justify-content:flex-start;min-height:auto;padding:104px 0 28px;padding-top:max(76px,calc(50svh - 320px))}
+  .hero-copy{padding-bottom:36px}
+
   .sec{padding:56px 0}
   .ghostband{padding:64px 0}
   .cta{padding:88px 0 80px}
