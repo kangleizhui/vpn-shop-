@@ -172,6 +172,40 @@
     });
   })();
 
+  /* 7.5 套餐区定位：让内容贴到固定头下方，而不是停在区块 150px 内边距上 */
+  (function plansAnchor() {
+    function headerH() {
+      var hr = document.querySelector('.headrow');
+      return (hr ? hr.getBoundingClientRect().height : 0) || 74;
+    }
+    // 把 #plans 锚点从「区块外框」挪到「标题」，这样浏览器原生跳转也正好停在头部下方
+    (function moveId() {
+      var sec = document.getElementById('plans');
+      if (!sec || sec.classList.contains('sec-head')) return;
+      var head = sec.querySelector('.sec-head');
+      if (!head) return;
+      sec.removeAttribute('id');
+      head.id = 'plans';
+    })();
+    window.__goPlans = function (smooth) {
+      var sec = document.getElementById('plans');
+      if (!sec) return false;
+      var head = sec.classList.contains('sec-head') ? sec : (sec.querySelector('.sec-head') || sec);
+      var hr = headerH();
+      var y = head.getBoundingClientRect().top + window.pageYOffset - hr - 14;
+      if (y < 0) y = 0;
+      window.scrollTo({ top: y, behavior: (smooth && !reduce) ? 'smooth' : 'auto' });
+      try { history.replaceState(null, '', '#plans'); } catch (err) {}
+      return true;
+    };
+    if (location.hash === '#plans') {
+      [80, 400, 1000].forEach(function (t) {
+        setTimeout(function () { window.__goPlans(false); }, t);
+      });
+      addEventListener('load', function () { setTimeout(function () { window.__goPlans(false); }, 60); });
+    }
+  })();
+
   /* 8. 页面转场 */
   (function trans() {
     if (reduce) return;
@@ -190,8 +224,12 @@
         if (target) {
           e.preventDefault();
           document.body.classList.remove('out');
-          target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
-          try { history.replaceState(null, '', url.hash); } catch (e2) {}
+          if (url.hash === '#plans' && window.__goPlans) {
+            window.__goPlans(true);
+          } else {
+            target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+            try { history.replaceState(null, '', url.hash); } catch (e2) {}
+          }
           return;
         }
       }
