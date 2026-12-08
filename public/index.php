@@ -219,7 +219,9 @@ function alerts(): void {
 }
 function page(string $title, callable $body, array $opt = []): void {
     page_head($title, $opt); nav($opt);
-    echo empty($opt['bare']) ? '<main class="wrap">' : '<main class="home">';
+    $__mc = empty($opt['bare']) ? 'wrap' : 'home';
+    if (!empty($opt['main_class'])) $__mc .= ' ' . $opt['main_class'];
+    echo '<main class="' . e($__mc) . '">';
     alerts(); $body(); echo '</main>';
     page_foot(); exit;
 }
@@ -458,7 +460,7 @@ elseif ($path === '/buy') {
         echo '<label>联系方式（选填，QQ/微信）<input type="text" name="contact" placeholder="方便售后联系"></label>';
         echo '<button class="btn wide" type="submit">提交订单</button>';
         echo '</form></div>';
-    });
+    }, ['main_class' => 'buy']);
 }
 
 elseif ($path === '/order' && $_SERVER['REQUEST_METHOD'] === 'POST') {

@@ -306,10 +306,116 @@
 
     var busy = false;
     var lastKey = location.pathname + location.search;
-    function load(href, push, restoreY) {
+
+    // 记住每个页面离开时的滚动位置，返回时回到原处
+    function sKey() { return 'sigY:' + location.pathname + location.search; }
+    function saveY() {
+      try { sessionStorage.setItem(sKey(), String(Math.round(window.scrollY))); } catch (e) {}
+    }
+    function readY(k) {
+      try { var v = sessionStorage.getItem(k); return v === null ? null : +v; } catch (e) { return null; }
+    }
+    // 站点 CSS 开了 scroll-behavior:smooth，普通的 scrollTo 会被动画化。
+    // 恢复位置必须瞬间到位，所以临时把 smooth 关掉。
+    // 瞬间定位：短时间内保持 scroll-behavior:auto，
+    // 否则页面高度变化时浏览器会自己补一段平滑滚动（看起来像"从上滑到下"）
+    function jumpTo(y) {
+      var de = document.documentElement;
+      de.style.scrollBehavior = 'auto';
+      void document.body.offsetHeight;   // 先让浏览器算完新高度（会做一次 clamp），再定位
+      window.scrollTo(0, y);
+      requestAnimationFrame(function () { window.scrollTo(0, y); });
+      setTimeout(function () {
+        if (Math.abs(window.scrollY - y) > 4) window.scrollTo(0, y);
+        de.style.scrollBehavior = '';
+      }, 220);
+    }
+    function jumpEl(el) {
+      var de = document.documentElement;
+      de.style.scrollBehavior = 'auto';
+      void document.body.offsetHeight;
+      el.scrollIntoView({ block: 'start' });   // 保留 scroll-margin-top 的头部让位
+      var target = window.scrollY;
+      requestAnimationFrame(function () { if (Math.abs(window.scrollY - target) > 4) window.scrollTo(0, target); });
+      setTimeout(function () { de.style.scrollBehavior = ''; }, 220);
+    }
+    function restoreScroll(y) {
+      if (typeof y !== 'number' || isNaN(y)) return;
+      jumpTo(y);
+      setTimeout(function () { if (Math.abs(window.scrollY - y) > 6) jumpTo(y); }, 140);
+    }
+    addEventListener('pagehide', saveY);
+
+    /* 页面快照：返回时直接把原来的节点放回去，不重新请求、不重绘滚动 */
+    var vcache = {}, vorder = [];
+    function decorHTML(sel) { var el = document.querySelector(sel); return el ? el.outerHTML : ''; }
+    function stashPage(key) {
+      var m = document.querySelector('main');
+      if (!m || !key) return;
+      var at = vorder.indexOf(key);
+      if (at >= 0) vorder.splice(at, 1);
+      vcache[key] = {
+        node: m,
+        title: document.title,
+        y: Math.round(window.scrollY),
+        bg: decorHTML('body > .bgvid'),
+        amb: decorHTML('body > .ambient'),
+        scrim: (document.querySelector('.scrim') || {}).className || ''
+      };
+      vorder.push(key);
+      while (vorder.length > 8) { var k = vorder.shift(); if (k !== key) delete vcache[k]; }
+    }
+    function applyDecor(sd) {
+      var bg = document.querySelector('body > .bgvid');
+      if (sd.bg) {
+        if (!bg) {
+          var t1 = document.createElement('div'); t1.innerHTML = sd.bg;
+          var v = t1.firstElementChild;
+          document.body.insertBefore(v, document.body.firstChild);
+          bg = v;
+        }
+        if (bg && bg.play) { try { var pr = bg.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
+      } else if (bg) { bg.parentNode.removeChild(bg); }
+
+      var amb = document.querySelector('body > .ambient');
+      if (sd.amb) {
+        if (!amb) {
+          var t2 = document.createElement('div'); t2.innerHTML = sd.amb;
+          var a = t2.firstElementChild;
+          var scEl = document.querySelector('.scrim');
+          if (scEl && scEl.parentNode) scEl.parentNode.insertBefore(a, scEl.nextSibling);
+          else document.body.insertBefore(a, document.querySelector('header') || null);
+        }
+      } else if (amb) { amb.parentNode.removeChild(amb); }
+
+      var sc = document.querySelector('.scrim');
+      if (sc && sd.scrim) sc.className = sd.scrim;
+    }
+    function restoreCached(key) {
+      var sd = vcache[key];
+      if (!sd || !sd.node) return false;
+      var cur = document.querySelector('main');
+      if (!cur) return false;
+      stashPage(lastKey);   // 把正在离开的页面也存下来，返回/前进都能用
+      sd.node.classList.remove('pj-leave', 'pj-enter');
+      sd.node.style.animation = 'none';
+      cur.parentNode.replaceChild(sd.node, cur);
+      document.title = sd.title;
+      applyDecor(sd);
+      try { setActive(new URL(location.href)); } catch (e) {}
+      jumpTo(sd.y);
+      // 浏览器可能在同一轮里再套一次自己的滚动恢复，稍后校正一次（仍然是瞬移）
+      setTimeout(function () { if (Math.abs(window.scrollY - sd.y) > 6) jumpTo(sd.y); }, 60);
+      lastKey = key;
+      return true;
+    }
+
+    function load(href, push, restoreY, noSave) {
       var u; try { u = new URL(href, location.href); } catch (e) { location.href = href; return; }
       if (busy) return;
       busy = true;
+      if (!noSave) saveY();
+      stashPage(lastKey);
       barStart();
       // 兜底：转场事件偶发不回调时，0.9s 后释放锁，避免后续点击回退成整页跳转
       setTimeout(function () { busy = false; }, 900);
@@ -326,12 +432,12 @@
         runScripts(node);
         if (window.__sigInit) window.__sigInit();
         if (typeof restoreY === 'number') {
-          window.scrollTo(0, restoreY);
+          restoreScroll(restoreY);
         } else if (u.hash) {
           var t = document.getElementById(u.hash.slice(1));
-          if (t) t.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0);
+          if (t) jumpEl(t); else jumpTo(0);
         } else {
-          window.scrollTo(0, 0);
+          jumpTo(0);
         }
         document.body.classList.remove('out');
         return node;
@@ -347,7 +453,7 @@
       req.then(function (html) {
           if (!html) throw new Error('empty');
           var doc = new DOMParser().parseFromString(html, 'text/html');
-          if (push) { try { history.pushState({ y: window.scrollY }, '', u.href); } catch (e) {} }
+          if (push) { try { history.pushState({ y: 0 }, '', u.href); } catch (e) {} }
           lastKey = u.pathname + u.search;
 
           barEnd();
@@ -418,10 +524,21 @@
         if (!isPage(location)) return;
         // 只是同页锚点变化（如 #plans）时不动内容，交给浏览器/主题处理
         if ((location.pathname + location.search) === lastKey) return;
-        load(location.href, false, ev.state && typeof ev.state.y === 'number' ? ev.state.y : 0);
+        // 先把当前页的位置记到它自己的 key 上（此时 URL 已切换，不能再用 saveY）
+        try { sessionStorage.setItem('sigY:' + lastKey, String(Math.round(window.scrollY))); } catch (e) {}
+        if (restoreCached(location.pathname + location.search)) return;
+        var y = (ev.state && typeof ev.state.y === 'number') ? ev.state.y : readY(sKey());
+        load(location.href, false, y === null ? 0 : y, true);
       });
     }
-    addEventListener('pageshow', function () { document.body.classList.remove('out'); });
+    addEventListener('pageshow', function (ev) {
+      document.body.classList.remove('out');
+      // 从 bfcache 恢复（手机返回手势常见）：把滚动位置还原
+      if (ev && ev.persisted) {
+        var y = readY(sKey());
+        if (y > 0) restoreScroll(y);
+      }
+    });
   })();
 
   /* 8.5 pjax 之后重新绑定页面级效果 */
@@ -533,6 +650,27 @@
     if (dr) { dr.classList.remove('on'); var mk = document.getElementById('menumask'); if (mk) mk.classList.remove('on'); }
   };
   window.__sigInit();
+
+  /* 8.6 整页返回（例如从支付页退回）时恢复原滚动位置 */
+  (function restoreOnBack() {
+    try {
+      var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+      if (!nav || nav.type !== 'back_forward' || location.hash) return;
+      var v = sessionStorage.getItem('sigY:' + location.pathname + location.search);
+      if (v === null) return;
+      var y = parseFloat(v);
+      if (!(y > 0)) return;
+      var de = document.documentElement, prev = de.style.scrollBehavior;
+      de.style.scrollBehavior = 'auto';
+      window.scrollTo(0, y);
+      de.style.scrollBehavior = prev;
+      setTimeout(function () {
+        if (Math.abs(window.scrollY - y) > 6) {
+          de.style.scrollBehavior = 'auto'; window.scrollTo(0, y); de.style.scrollBehavior = prev;
+        }
+      }, 160);
+    } catch (e) {}
+  })();
 
   /* 9. 抽屉兜底 */
   (function drawer() {

@@ -653,3 +653,13 @@ main.pj-enter{animation:pjIn .4s cubic-bezier(.2,.8,.2,1) both}
 
 /* 站内切换时的顶部进度线 */
 #sigbar{position:fixed;left:0;top:0;height:2px;width:0;background:var(--accent,#E4531F);z-index:9999;pointer-events:none;opacity:0;box-shadow:0 0 12px rgba(228,83,31,.45)}
+
+/* 购买页：手机端整体垂直居中，避免小屏时内容掉到折叠线以下 */
+@media (max-width:760px){
+  main.wrap.buy{
+    display:flex;flex-direction:column;justify-content:flex-start;
+    min-height:100vh;min-height:100svh;
+    padding-top:128px;padding-bottom:48px;
+  }
+  main.wrap.buy .panel.narrow{margin:0 auto;width:100%}
+}
