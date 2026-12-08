@@ -665,7 +665,7 @@ elseif (preg_match('#^/pay/([A-Za-z0-9]+)$#', $path, $m)) {
             echo '<p class="muted center small">支付完成后自动开通</p>';
         }
         if ($o['status'] === 'pending') {
-            echo '<button class="btn wide ghost" style="margin-top:10px" type="button" onclick="checkPay(this)">我已支付，刷新状态</button>';
+            echo '<button class="btn wide ghost" type="button" onclick="checkPay(this)">我已支付，刷新状态</button>';
             echo '<p class="muted center small" id="payhint" style="min-height:18px;margin-top:6px"></p>';
             echo '<script>function checkPay(b){var t=b.innerText;b.disabled=true;b.innerText="检测中…";'
                . 'fetch("/pay/' . e($o['order_no']) . '/status?ch=' . e($chosen) . '").then(function(r){return r.json();}).then(function(d){'
