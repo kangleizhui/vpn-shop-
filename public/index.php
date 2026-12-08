@@ -1256,8 +1256,23 @@ elseif ($path === '/admin') {
 
     $totalQuota = array_sum(array_column($rows, 'quota'));
     $totalUsed  = array_sum(array_column($rows, 'used'));
-    $expiring   = count(array_filter($rows, fn($r) => $r['expire'] > $nowTs && $r['expire'] < $nowTs + 7 * 86400));
-    $abnormal   = count(array_filter($rows, fn($r) => in_array($r['status'], ['exhausted', 'expired'], true)));
+    // 按邮箱归并：同一用户可能同时有共享池订阅和单地区订单（同一 UUID），不能按行重复计数
+    $byMail = [];
+    foreach ($rows as $r) {
+        $mk = strtolower(trim((string)$r['email']));
+        if ($mk === '') $mk = '_row' . count($byMail);
+        $byMail[$mk][] = $r;
+    }
+    $expiring = 0; $abnormal = 0;
+    foreach ($byMail as $list) {
+        $allBad = true; $soon = false;
+        foreach ($list as $r) {
+            if (!in_array($r['status'], ['exhausted', 'expired'], true)) $allBad = false;
+            if ($r['expire'] > $nowTs && $r['expire'] < $nowTs + 7 * 86400) $soon = true;
+        }
+        if ($allBad) $abnormal++;
+        if ($soon) $expiring++;
+    }
     $usageRate  = $totalQuota > 0 ? $totalUsed / $totalQuota * 100 : 0;
 
     // 在线（1 分钟内活动过）：直接读面板实时值，按邮箱去重
