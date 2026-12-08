@@ -439,7 +439,7 @@ main.wrap .hero .sub{margin:12px 0 0;max-width:560px;font-size:14.5px;line-heigh
 .pill.bad{background:rgba(255,107,107,.1);color:#ffb0b0;border-color:rgba(255,107,107,.3)}
 
 .orderitem{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;
-  padding:16px 0;border-bottom:1px solid var(--line-soft)}
+  padding:16px 8px;border-bottom:1px solid var(--line-soft)}
 .orderitem:last-child{border-bottom:0}
 .orderitem b{font-weight:400;color:#f0f0f0}
 .paneltop{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
@@ -514,7 +514,7 @@ main.wrap .panel:hover::before{opacity:1}
 main.wrap .panel:hover{border-color:rgba(255,255,255,.17);background:rgba(255,255,255,.038)}
 main.wrap .panel.narrow:hover{transform:translateY(-2px)}
 main.wrap .orderitem{transition:background .3s ease,padding .3s var(--ease),border-color .3s}
-main.wrap .orderitem:hover{background:rgba(255,255,255,.028);padding-left:8px;padding-right:8px;border-color:rgba(255,255,255,.14)}
+main.wrap .orderitem:hover{background:rgba(255,255,255,.028);padding-left:12px;padding-right:12px;border-color:rgba(255,255,255,.14)}
 main.wrap .alert{animation:soft .7s var(--ease) both}
 main.wrap .kv b{transition:color .25s}
 main.wrap .kv:hover b{color:#fff}
@@ -676,4 +676,19 @@ main.pj-enter{animation:pjIn .4s cubic-bezier(.2,.8,.2,1) both}
   main.wrap.pay .kv{padding:11px 0}
   main.wrap.pay .panel.narrow>p.small{margin:8px 0}
   main.wrap.pay .btn.wide.ghost{margin-top:8px}
+}
+
+/* 查询页订单卡：地区整体不拆行（避免「台）」被挤到下一行） */
+.orderitem .nw{white-space:nowrap}
+
+/* 查询页订单卡标题行：窄屏下让「套餐 · 金额 · 地区」保持一行 */
+@media (max-width:430px){
+  .orderitem>div:first-child{font-size:14px}
+  .orderitem .pill{padding-left:6px;padding-right:6px}
+}
+
+/* 360px 级窄屏：进一步收紧，保证标题行一行显示 */
+@media (max-width:380px){
+  .orderitem>div:first-child{font-size:12.5px}
+  .orderitem .pill{padding-left:5px;padding-right:5px;font-size:8.5px}
 }
