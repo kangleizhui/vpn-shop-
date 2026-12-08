@@ -503,3 +503,15 @@ html:not([data-theme="night"]) .t-ico{background-image:url("data:image/svg+xml,%
   .brand svg{width:18px;height:18px}
   .headright{gap:6px}
 }
+
+/* 桌面端排版收敛：屏幕大不等于字要更大 */
+@media(min-width:901px){
+  .dp-headline h1{font-size:clamp(52px,5.4vw,84px);line-height:1.05;letter-spacing:-.045em}
+  .dp-headline p{font-size:15px}
+  .dp-cta h2{font-size:clamp(36px,4.2vw,62px);letter-spacing:-.045em;line-height:.98}
+  .dp-sec-hd h2{font-size:clamp(25px,2.1vw,33px);letter-spacing:-.04em}
+  .tk-foot .price{font-size:clamp(27px,2vw,33px)}
+  .dp-info-row b{font-size:clamp(25px,2vw,31px)}
+  .subtitle{font-size:clamp(20px,1.6vw,25px)}
+  main.wrap .hero h1{font-size:clamp(30px,3vw,42px)}
+}

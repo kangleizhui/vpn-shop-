@@ -139,15 +139,36 @@
     });
   })();
 
-  /* 7. 套餐行光斑 */
+  /* 7. 套餐行光斑 + 指针跟随（桌面 hover / 手机点按） */
   (function rows() {
-    if (!fine) return;
-    document.querySelectorAll('.prow').forEach(function (el) {
-      el.addEventListener('mousemove', function (e) {
-        var r = el.getBoundingClientRect();
-        el.style.setProperty('--mx', (e.clientX - r.left) + 'px');
-        el.style.setProperty('--my', (e.clientY - r.top) + 'px');
-      });
+    var rows = [].slice.call(document.querySelectorAll('.prow'));
+    if (!rows.length) return;
+    var plans = document.querySelector('.plans');
+    var touch = window.matchMedia('(hover:none)').matches || (navigator.maxTouchPoints || 0) > 0 || ('ontouchstart' in window);
+    function pick(el) {
+      rows.forEach(function (x) { if (x !== el) x.classList.remove('on'); });
+      el.classList.add('on');
+      if (plans) plans.classList.add('has-on');
+    }
+    if (touch) {
+      var hot = rows.filter(function (x) { return x.classList.contains('hot'); })[0] || rows[0];
+      pick(hot);
+    }
+    rows.forEach(function (el) {
+      if (fine) {
+        el.addEventListener('mousemove', function (e) {
+          var r = el.getBoundingClientRect();
+          el.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+          el.style.setProperty('--my', (e.clientY - r.top) + 'px');
+        });
+        el.addEventListener('pointerenter', function () { pick(el); });
+        el.addEventListener('pointerleave', function () {
+          el.classList.remove('on');
+          if (plans) plans.classList.remove('has-on');
+        });
+      }
+      el.addEventListener('pointerdown', function () { pick(el); }, { passive: true });
+      el.addEventListener('touchstart', function () { pick(el); }, { passive: true });
     });
   })();
 

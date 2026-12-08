@@ -265,22 +265,44 @@ h2.sec-title em{font-family:var(--serif);font-style:italic;font-weight:400;color
 .prow{
   position:relative;display:grid;grid-template-columns:minmax(0,1.5fr) 150px 130px 120px 44px;
   align-items:center;gap:18px;padding:26px 8px;border-bottom:1px solid var(--line-soft);
-  transition:background .3s ease,padding .35s var(--ease),border-color .3s;
+  background-image:linear-gradient(90deg,rgba(255,255,255,.10),rgba(255,255,255,.035));
+  background-repeat:no-repeat;background-position:left center;background-size:0% 100%;
+  transition:background-size .5s cubic-bezier(.2,.8,.2,1),padding .38s var(--ease),border-color .3s;
   overflow:hidden;
 }
 .prow::before{
   content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .35s ease;
   background:radial-gradient(420px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.07),transparent 65%);
 }
-.prow:hover{background:rgba(255,255,255,.035);padding-left:18px;padding-right:16px}
+.prow:hover{background-size:100% 100%;padding-left:18px;padding-right:16px}
 .prow:hover::before{opacity:1}
-.prow-name{display:flex;align-items:center;gap:10px;font-size:16.5px;font-weight:400;letter-spacing:-.02em;color:#f2f2f2}
-.prow-tag{font-family:var(--mono);font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#0a0a0a;background:#e8e8e8;padding:3px 7px;border-radius:3px}
+
+/* 指针跟随高亮（JS 驱动，避免 :hover 在部分浏览器卡住） */
+.prow.on{
+  background-size:100% 100%;
+  padding-left:18px;padding-right:16px;
+}
+.prow.on::before{opacity:1}
+.prow.on .prow-name{color:#fff;transform:translateX(3px)}
+.prow.on .prow-price{color:#fff;transform:translateX(2px)}
+.prow.on .prow-desc{color:#9a9a9a}
+.prow.on .prow-tag,
+.prow.on .prow-tag.ghost{background:#fff;color:#0a0a0a;border-color:#fff;transform:translateY(-1px) scale(1.05)}
+/* 选中别的行时，其余角标全部熄灭 */
+.plans.has-on .prow:not(.on) .prow-tag,
+.plans.has-on .prow:not(.on) .prow-tag.ghost{
+  background:transparent;color:#6f6f6f;border-color:rgba(255,255,255,.13);
+  transform:none;
+}
+.prow.on .prow-go{background:#fff;color:#000;border-color:#fff;transform:translateX(3px) scale(1.06)}
+
+.prow-name{display:flex;align-items:center;gap:10px;font-size:16.5px;font-weight:400;letter-spacing:-.02em;color:#f2f2f2;transition:color .3s ease,transform .38s var(--ease)}
+.prow-tag{font-family:var(--mono);font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#0a0a0a;background:#e8e8e8;padding:3px 7px;border-radius:3px;transition:background .3s ease,color .3s ease,transform .38s var(--ease),border-color .3s}
 .prow-tag.ghost{background:transparent;color:#9a9a9a;border:1px solid var(--line)}
-.prow-desc{grid-column:1;font-size:12.5px;color:#7a7a7a;margin-top:4px;display:block}
+.prow-desc{grid-column:1;font-size:12.5px;color:#7a7a7a;margin-top:4px;display:block;transition:color .3s ease}
 .prow-m{font-size:13.5px;color:#c4c4c4;font-variant-numeric:tabular-nums}
 .prow-m small{display:block;font-family:var(--mono);font-size:9px;letter-spacing:.16em;color:#8f8f8f;margin-top:3px}
-.prow-price{font-size:24px;font-weight:300;letter-spacing:-.03em;text-align:right;font-variant-numeric:tabular-nums;color:#fff}
+.prow-price{font-size:24px;font-weight:300;letter-spacing:-.03em;text-align:right;font-variant-numeric:tabular-nums;color:#fff;transition:color .3s ease,transform .38s var(--ease)}
 .prow-price em{font-style:normal;font-size:12px;color:#7a7a7a;margin-right:2px}
 .prow-go{
   width:36px;height:36px;border-radius:50%;border:1px solid var(--line);
@@ -290,7 +312,18 @@ h2.sec-title em{font-family:var(--serif);font-style:italic;font-weight:400;color
 .prow-go svg{width:14px;height:14px}
 .prow:hover .prow-go{background:#fff;color:#000;border-color:#fff;transform:translateX(2px)}
 .prow.hot .prow-name{color:#fff}
-.prow.hot::after{content:"";position:absolute;left:0;top:0;bottom:0;width:1px;background:linear-gradient(180deg,transparent,rgba(255,255,255,.55),transparent)}
+/* 选中光条：跟着指针走 */
+.prow::after{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:2px;pointer-events:none;
+  background:linear-gradient(180deg,transparent 2%,rgba(255,255,255,.95) 50%,transparent 98%);
+  opacity:0;transform:scaleY(.3);transform-origin:center;
+  transition:opacity .26s ease,transform .42s cubic-bezier(.22,.9,.3,1),filter .4s ease;
+}
+.prow.on::after{opacity:1;transform:scaleY(1);filter:drop-shadow(0 0 6px rgba(255,255,255,.55))}
+@media (hover:none){
+  .prow.hot::after{opacity:1}
+  .plans.has-on .prow.hot:not(.on)::after{opacity:0}
+}
 
 /* 幽灵字 + 统计 */
 .ghostband{position:relative;padding:150px 0 140px;overflow:hidden;border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);background:#000;z-index:2}
