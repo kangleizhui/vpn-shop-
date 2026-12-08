@@ -641,3 +641,15 @@ body.out{opacity:0}
   transition:border-color .25s,background .25s}
 .region-chip:hover{border-color:rgba(255,255,255,.28);background:rgba(255,255,255,.055)}
 .region-chip i{font-style:normal;font-family:var(--mono);font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8f8f8f}
+
+/* 站内无刷新切换：主内容进退场 */
+main.pj-leave{animation:pjOut .15s cubic-bezier(.4,0,1,1) both}
+main.pj-enter{animation:pjIn .4s cubic-bezier(.2,.8,.2,1) both}
+@keyframes pjOut{to{opacity:0;transform:translateY(-12px) scale(.997)}}
+@keyframes pjIn{from{opacity:0;transform:translateY(18px) scale(.998)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){
+  main.pj-leave,main.pj-enter{animation:none !important}
+}
+
+/* 站内切换时的顶部进度线 */
+#sigbar{position:fixed;left:0;top:0;height:2px;width:0;background:var(--accent,#E4531F);z-index:9999;pointer-events:none;opacity:0;box-shadow:0 0 12px rgba(228,83,31,.45)}
