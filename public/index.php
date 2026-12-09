@@ -26,6 +26,9 @@ function page_head(string $title, array $opt = []): void {
     echo '<title>' . e($seo['title']) . '</title>';
     echo seo_head_html($seo);
     echo '<meta name="theme-color" content="#000000">';
+    echo '<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">';
+    echo '<link rel="icon" href="/favicon.svg" type="image/svg+xml">';
+    echo '<link rel="apple-touch-icon" href="/apple-touch-icon.png">';
     echo '<meta name="color-scheme" content="light dark">';
     echo '<meta name="force-rendering" content="webkit">';
     echo '<meta name="nightmode" content="disable">';
