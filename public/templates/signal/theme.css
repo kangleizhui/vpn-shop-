@@ -707,3 +707,9 @@ main.pj-enter{animation:pjIn .4s cubic-bezier(.2,.8,.2,1) both}
 
 /* 抽屉宽度收窄，避免向左伸得太远；其余样式保持原样 */
 @media (max-width:1024px){.drawer{width:46vw;max-width:260px}}
+
+/* 订阅页 / 订单详情 / 查询页：与支付页一致整体上移（手机/平板） */
+@media (max-width:1024px){
+  main.wrap.sub{padding-top:82px;padding-bottom:48px}
+  main.wrap.sub .panel{padding:22px 18px}
+}

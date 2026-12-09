@@ -224,6 +224,8 @@ function page(string $title, callable $body, array $opt = []): void {
     page_head($title, $opt); nav($opt);
     $__mc = empty($opt['bare']) ? 'wrap' : 'home';
     if (!empty($opt['main_class'])) $__mc .= ' ' . $opt['main_class'];
+    $__p0 = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+    if ($__mc === 'wrap' && preg_match('#^/(query|order/|s/)#', $__p0)) $__mc .= ' sub';
     echo '<main class="' . e($__mc) . '">';
     alerts(); $body(); echo '</main>';
     page_foot(); exit;
@@ -821,14 +823,14 @@ elseif (preg_match('#^/s/([a-f0-9]{16,64})$#', $path, $m)) {
     $subHead = is_admin() ? '该用户的订阅' : '我的订阅';
     page_head($subHead);
     nav();
-    echo '<main class="wrap">';
+    echo '<main class="wrap sub">';
     alerts();
 
     echo '<div class="panel subpanel">';
     echo '<div class="subhead"><div><div class="muted small">' . e($subHead) . '</div>';
     echo '<h1 class="subtitle">' . e($planName) . '</h1>';
     echo '<div class="muted small mono">' . e($email) . '</div>';
-    echo '<div class="muted small">最近使用：' . e(ago_text((string)($sub['last_seen'] ?? ($order['last_seen'] ?? '')))) . '</div></div>';
+    echo '<div class="muted small">最近使用：' . e(seen_text((string)($sub['last_seen'] ?? ($order['last_seen'] ?? '')))) . '</div></div>';
     echo '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">';
     echo '<span class="pill ' . $stCls . ' subpill">' . e($stTxt) . '</span>';
     if (is_admin()) {
@@ -1466,7 +1468,7 @@ elseif ($path === '/admin') {
             echo '<div class="progress"><i class="' . $barCls . '" style="width:' . pct_width($pct) . '"></i></div></td>';
             echo '<td class="small">' . e($expTxt) . '</td>';
             echo '<td class="small ' . $leftCls . '">' . e($leftTxt) . '</td>';
-            echo '<td class="small">' . e(ago_text($r['seen'])) . '</td>';
+            echo '<td class="small">' . e(seen_text((string)$r['seen'])) . '</td>';
             echo '<td><span class="pill ' . $stCls . '">' . e($stTxt) . '</span></td>';
             echo '<td><div style="display:flex;gap:6px;flex-wrap:wrap">';
             if ($r['token'] !== '') echo '<a class="btn xs ghost" target="_blank" href="/s/' . e($r['token']) . '">查看</a>';
@@ -1658,7 +1660,7 @@ elseif ($path === '/admin/users/live') {
             $t = $v !== '' ? (int)strtotime($v) : 0;
             if ($t > $bestTs) { $bestTs = $t; $best = $v; }
         }
-        $out[$email] = ['o' => ($bestTs > 0 && $bestTs >= $cut) ? 1 : 0, 'ago' => $best !== '' ? ago_text($best) : '从未'];
+        $out[$email] = ['o' => ($bestTs > 0 && $bestTs >= $cut) ? 1 : 0, 'ago' => $best !== '' ? (($bestTs >= $cut) ? '在线' : ago_text($best)) : '从未'];
     }
     echo json_encode($out, JSON_UNESCAPED_UNICODE);
     exit;
@@ -1805,7 +1807,7 @@ elseif ($path === '/admin/users') {
             echo '<td>' . e(gb_text($u['used'])) . ' / ' . ($u['quota'] > 0 ? e(gb_text($u['quota'])) . ' <span class="muted small">(' . pct_text($pct) . ')</span>' : '不限量');
             echo '<div class="progress"><i class="' . ($pct >= 95 ? 'bad' : ($pct >= 75 ? 'warn' : 'ok')) . '" style="width:' . pct_width($pct) . '"></i></div></td>';
             echo '<td class="small">' . e(expire_label(strtotime($u['expire']))) . ($fresh ? ' <span class="pill bad">已过期</span>' : '') . '</td>';
-            echo '<td class="small seencell">' . e(ago_text($u['seen'])) . '</td>';
+            echo '<td class="small seencell">' . e($isOnline ? '在线' : ago_text($u['seen'])) . '</td>';
             echo '<td><a class="btn xs" href="/admin/users/' . rawurlencode($u['email']) . '">查看</a></td></tr>';
         }
         echo '</table>';
@@ -2728,7 +2730,7 @@ elseif ($path === '/admin/orders') {
                 echo '<div class="small cdwrap">剩余 <span class="cd" data-ts="' . (int)$ts . '">--</span></div>';
             }
             echo '</td>';
-            echo '<td class="small">' . e(ago_text((string)($o['last_seen'] ?? ''))) . '</td>';
+            echo '<td class="small">' . e(seen_text((string)($o['last_seen'] ?? ''))) . '</td>';
             echo '<td class="small">' . e($o['created_at']) . '</td><td>';
             if (in_array($o['status'], ['pending', 'expired'], true)) {
                 echo '<form method="post" action="/admin/order/' . (int)$o['id'] . '" class="inline">' . csrf_field();
