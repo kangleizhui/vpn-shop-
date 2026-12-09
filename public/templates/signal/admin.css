@@ -502,3 +502,13 @@ option,optgroup{background:#121212 !important;color:#F2F2F2 !important}
   .dashpanel .poolrow span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .dashpanel .poolrow b{display:block;margin-top:2px;font-size:15px;line-height:1.2;white-space:nowrap}
 }
+
+/* 筛选条下拉：提升层级，展开时压在下方表格/提示模块之上，避免被覆盖 */
+form.filterbar,form.panel.filterbar{position:relative;z-index:40}
+.filterbar .nsel-menu{z-index:300 !important}
+.filterbar .dp-pop{z-index:310 !important}
+/* 展开的下拉整体提到最上层（父容器 z-index 不够时，兄弟控件会压住菜单） */
+.filterbar .nsel.open,.filterbar .dp.open{position:relative;z-index:400}
+/* 面板直接子元素原本统一 z-index:1，兄弟之间按 DOM 顺序叠放，
+   导致后面的日期控件盖住前面展开的下拉菜单。筛选条内改为同级叠放。 */
+main.wrap .panel.filterbar > *{z-index:auto !important}
