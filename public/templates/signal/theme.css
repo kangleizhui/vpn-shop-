@@ -704,3 +704,6 @@ main.pj-enter{animation:pjIn .4s cubic-bezier(.2,.8,.2,1) both}
 /* 查询页订单卡片：卡片之间留出间距，避免贴在一起 */
 .orderitem{margin-bottom:12px}
 .orderitem:last-child{margin-bottom:0;border-bottom:1px solid var(--line-soft)}
+
+/* 抽屉宽度收窄，避免向左伸得太远；其余样式保持原样 */
+@media (max-width:1024px){.drawer{width:46vw;max-width:260px}}
