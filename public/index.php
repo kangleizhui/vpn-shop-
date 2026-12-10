@@ -23,6 +23,7 @@ function page_head(string $title, array $opt = []): void {
     $seo = seo_meta(seo_path(), $title);
     echo '<!doctype html><html lang="' . e($seo['lang']) . '"><head><meta charset="utf-8">';
     echo '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">';
+    echo '<style>html{background:#0D0D0C}</style>';
     echo '<title>' . e($seo['title']) . '</title>';
     echo seo_head_html($seo);
     echo '<meta name="theme-color" content="#000000">';
@@ -37,6 +38,8 @@ function page_head(string $title, array $opt = []): void {
     $__p = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
     $__adminArea = (bool)preg_match('#^/admin(/|$)#', $__p);
     if ($__adminArea) {
+        // 旧版 style.css 带绿色背景图/蒙层，先压掉，避免进入后台时闪一下旧主题
+        echo '<style>html,body{background:#0A0A0A !important;color:#F2F2F2 !important}body::before,body::after{display:none !important}</style>';
         echo '<link rel="stylesheet" href="/assets/style.css?v=' . (@filemtime(__DIR__ . '/assets/style.css') ?: '1') . '">';
     }
     $__tplId = tpl_active();
