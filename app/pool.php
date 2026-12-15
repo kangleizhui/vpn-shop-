@@ -334,11 +334,16 @@ function panel_live_map(bool $useCache = true): array
 
 /** 记录当日累计用量快照（用于趋势图）；同一天只升不降 */
 function stats_snapshot(): void {
+    // 同一面板账号（uuid）可能既在池订阅里、又挂了单地区订单，只算一次，否则累计/今日流量翻倍
     $used = (float)db()->query("SELECT COALESCE(SUM(used_gb),0) FROM subs")->fetchColumn()
           + (float)db()->query("SELECT COALESCE(SUM(u),0) FROM (
-                SELECT MAX(used_gb) AS u FROM orders WHERE status IN ('paid','provisioned') AND note='single' AND uuid<>'' GROUP BY uuid
+                SELECT MAX(o.used_gb) AS u FROM orders o
+                 WHERE o.status IN ('paid','provisioned') AND o.note='single' AND o.uuid<>''
+                   AND lower(o.uuid) NOT IN (SELECT lower(uuid) FROM sub_accounts WHERE uuid<>'')
+                 GROUP BY lower(o.uuid)
                 UNION ALL
-                SELECT used_gb AS u FROM orders WHERE status IN ('paid','provisioned') AND note='single' AND uuid=''
+                SELECT o.used_gb AS u FROM orders o
+                 WHERE o.status IN ('paid','provisioned') AND o.note='single' AND o.uuid=''
             ) t")->fetchColumn();
     $cnt = (int)db()->query("SELECT COUNT(*) FROM orders WHERE status IN ('paid','provisioned')")->fetchColumn();
     $rev = (float)db()->query("SELECT COALESCE(SUM(amount),0) FROM orders WHERE status IN ('paid','provisioned')")->fetchColumn();

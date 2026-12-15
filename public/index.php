@@ -1365,7 +1365,8 @@ elseif ($path === '/admin') {
         $snapStart[(string)$r['d']] = (float)($r['start_gb'] ?? 0);
     }
     $todayBase = $snapStart[$today] ?? ($snap[$yday] ?? 0.0);
-    $usedToday = max(0.0, $totalUsed - $todayBase);
+    // 今日流量 = 快照口径（与趋势图一致）；页面 totalUsed 是折叠后的口径，两者不能混减
+    $usedToday = isset($snap[$today]) ? max(0.0, $snap[$today] - $todayBase) : max(0.0, $totalUsed - $todayBase);
     $revToday = (float)db()->query("SELECT COALESCE(SUM(amount),0) FROM orders WHERE status IN ('paid','provisioned') AND paid_at LIKE " . db()->quote($today . '%'))->fetchColumn();
     $revTotal = (float)db()->query("SELECT COALESCE(SUM(amount),0) FROM orders WHERE status IN ('paid','provisioned')")->fetchColumn();
     $ordToday = (int)db()->query("SELECT COUNT(*) FROM orders WHERE status IN ('paid','provisioned') AND paid_at LIKE " . db()->quote($today . '%'))->fetchColumn();
