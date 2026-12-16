@@ -34,7 +34,7 @@ function stats_hit(string $sid, string $path, int $dwell, string $ref): void {
     $day = date('Y-m-d');
     if ($dwell > 0) {
         $st = $pdo->prepare("UPDATE site_hits SET dwell = ? WHERE id = (SELECT id FROM (SELECT id FROM site_hits WHERE sid = ? AND day = ? ORDER BY id DESC LIMIT 1) t)");
-        $st->execute([min($dwell, 3600), $sid, $day]);
+        $st->execute([min($dwell, 1800), $sid, $day]);
         return;
     }
     $st = $pdo->prepare("INSERT INTO site_hits(day, ts, sid, ip, path, ref, dwell) VALUES(?,?,?,?,?,?,0)");
