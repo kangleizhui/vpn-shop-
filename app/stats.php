@@ -30,7 +30,8 @@ function stats_init(): void {
 function stats_hit(string $sid, string $path, int $dwell, string $ref): void {
     stats_init();
     $pdo = db();
-    $ip  = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    $ip  = (string)($_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['REMOTE_ADDR'] ?? '');
+    if (filter_var($ip, FILTER_VALIDATE_IP) === false) $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
     $day = date('Y-m-d');
     if ($dwell > 0) {
         $st = $pdo->prepare("UPDATE site_hits SET dwell = ? WHERE id = (SELECT id FROM (SELECT id FROM site_hits WHERE sid = ? AND day = ? ORDER BY id DESC LIMIT 1) t)");
