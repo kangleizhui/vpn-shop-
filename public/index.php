@@ -2271,6 +2271,19 @@ elseif ($path === '/admin/settings') {
         }
         // 密钥类：留空表示不修改
         if (!empty($_POST['smtp_pass'])) set_setting('smtp_pass', secret_encrypt(trim((string)$_POST['smtp_pass'])));
+        $adminUserChanged = false;
+        if (isset($_POST['new_admin_user']) && trim((string)$_POST['new_admin_user']) !== '') {
+            $nu = trim((string)$_POST['new_admin_user']);
+            if (!preg_match('/^[A-Za-z0-9_.@-]{3,32}$/', $nu)) {
+                flash('管理员账号需 3–32 位，只能用字母、数字、_ . @ -', 'err');
+                redirect('/admin/settings');
+            }
+            if ($nu !== (string)setting('admin_user')) {
+                set_setting('admin_user', $nu);
+                $_SESSION['admin'] = $nu;
+                $adminUserChanged = true;
+            }
+        }
         if (isset($_POST['new_admin_pass']) && (string)$_POST['new_admin_pass'] !== '') {
             $p1 = (string)$_POST['new_admin_pass'];
             $p2 = (string)($_POST['new_admin_pass2'] ?? '');
@@ -2288,6 +2301,10 @@ elseif ($path === '/admin/settings') {
             $_SESSION = [];
             flash('管理员密码已修改，请用新密码重新登录', 'ok');
             redirect('/admin/login');
+        }
+        if ($adminUserChanged) {
+            flash('管理员账号已修改为 ' . setting('admin_user'), 'ok');
+            redirect('/admin/settings');
         }
         if ($act === 'test_mail') {
             $to = trim((string)($_POST['to'] ?? ''));
@@ -2516,6 +2533,7 @@ elseif ($path === '/admin/settings') {
         echo '</div></details>';
 
         echo '<details class="fold"><summary>管理员密码</summary><div class="foldbody">';
+        echo '<label>管理员账号<input type="text" name="new_admin_user" value="' . e(setting('admin_user')) . '" autocomplete="username" maxlength="32"></label>';
         echo '<label>新密码（至少 8 位，留空不修改）<input type="password" name="new_admin_pass" autocomplete="new-password" minlength="8"></label>';
         echo '<label>确认新密码<input type="password" name="new_admin_pass2" autocomplete="new-password" minlength="8"></label>';
         echo '</div></details>';
