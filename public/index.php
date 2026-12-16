@@ -1500,25 +1500,19 @@ elseif ($path === '/admin') {
         }
         echo '</div></div></div>';
 
-        /* 网站流量（站内统计） */
-        echo '<div class="panel dashpanel"><div class="paneltop"><h3>网站流量</h3><span class="muted small">站内统计 · 实时</span></div>';
+        /* 网站流量（站内统计）—— 紧凑一行 */
         $stToday = stats_day(date('Y-m-d'));
         $stYest  = stats_day(date('Y-m-d', strtotime('-1 day')));
         $fmtAvg = function (int $sec): string {
             if ($sec <= 0) return '--';
             return floor($sec / 60) . '分' . ($sec % 60) . '秒';
         };
-        echo '<table class="dashtable"><tr><th>日期</th><th>浏览量(PV)</th><th>访客数(UV)</th><th>IP数</th><th>跳出率</th><th>平均访问时长</th></tr>';
-        foreach ([['今日', $stToday], ['昨日', $stYest]] as $rw) {
-            $x = $rw[1];
-            echo '<tr><td><b>' . e($rw[0]) . '</b></td>';
-            echo '<td>' . (int)$x['pv'] . '</td>';
-            echo '<td>' . (int)$x['uv'] . '</td>';
-            echo '<td>' . (int)$x['ip'] . '</td>';
-            echo '<td>' . ($x['sess'] > 0 ? e((string)$x['bounce'] . '%') : '--') . '</td>';
-            echo '<td>' . e($fmtAvg((int)$x['avg'])) . '</td></tr>';
-        }
-        echo '</table></div>';
+        echo '<div class="panel dashpanel" style="padding:10px 16px;margin:0 0 10px">';
+        echo '<div style="display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;font-size:12px;line-height:1.6">';
+        echo '<b style="font-size:13px">网站流量</b>';
+        echo '<span>今日 <b>' . (int)$stToday['pv'] . '</b> PV · <b>' . (int)$stToday['uv'] . '</b> UV · <b>' . (int)$stToday['ip'] . '</b> IP · 跳出率 <b>' . ($stToday['sess'] > 0 ? e((string)$stToday['bounce'] . '%') : '--') . '</b> · 平均 <b>' . e($fmtAvg((int)$stToday['avg'])) . '</b></span>';
+        echo '<span class="muted small">昨日 ' . (int)$stYest['pv'] . ' PV · ' . (int)$stYest['uv'] . ' UV · ' . (int)$stYest['ip'] . ' IP</span>';
+        echo '</div></div>';
 
         /* 趋势 */
         echo '<div class="panel dashpanel"><div class="paneltop"><h3>近 14 天流量</h3><span class="muted small">单位 GB</span></div>';
