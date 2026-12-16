@@ -532,7 +532,7 @@ function seo_fields(): void
     $homeDesc  = strtr($s['home_desc'],  ['{site}' => $site]);
     $key = trim((string)$s['indexnow_key']);
 
-    echo '<details class="fold" id="seo"><summary>SEO 搜索优化</summary><div class="foldbody">';
+    echo '<details class="fold sub" id="seo"><summary>SEO 搜索优化</summary><div class="foldbody">';
     echo '<input type="hidden" name="seo_section" value="1">';
     echo '<style>
     .seo-preview{border:1px solid rgba(127,127,127,.25);border-radius:14px;padding:14px 16px;margin:4px 0 14px;background:rgba(127,127,127,.05)}

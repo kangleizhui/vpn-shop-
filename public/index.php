@@ -2370,6 +2370,7 @@ elseif ($path === '/admin/settings') {
         echo '<label>统计代码<textarea name="baidu_tj_code" rows="9" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px" placeholder="把百度统计后台「代码获取」里的整段 &lt;script&gt; 代码粘贴进来">' . e(cfg('baidu_tj_code')) . '</textarea></label>';
         echo '<p class="muted small" style="margin-top:8px">百度统计后台 → 管理 → 代码管理 → 代码获取，整段复制粘贴即可，系统会自动识别里面的 hm.js ID；只填 32 位 ID 也能用。</p>';
         echo '</div></details>';
+        seo_fields();
         echo '</div></details>';
 
         $navLinks = nav_links();
@@ -2538,7 +2539,6 @@ elseif ($path === '/admin/settings') {
         echo '<label>确认新密码<input type="password" name="new_admin_pass2" autocomplete="new-password" minlength="8"></label>';
         echo '</div></details>';
 
-        seo_fields();
         echo '<button class="btn wide" style="margin-top:16px">保存设置</button></form>';
 
         echo '<div class="panel" style="margin-top:16px"><h3>提交收录</h3>';
