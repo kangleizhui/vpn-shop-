@@ -11,6 +11,7 @@ require __DIR__ . '/../app/update.php';
 require __DIR__ . '/../app/theme.php';
 require __DIR__ . '/../app/seo.php';
 require __DIR__ . '/../app/geetest.php';
+require __DIR__ . '/../app/turnstile.php';
 require __DIR__ . '/../app/stats.php';
 
 if (!is_installed()) { header('Location: /install.php'); exit; }
@@ -474,7 +475,7 @@ elseif ($path === '/buy') {
             } else {
                 echo '<label>邮箱（必须是已购买套餐的邮箱）<input type="email" name="email" required placeholder="you@example.com"></label>';
             }
-            geetest_field();
+            human_field();
             echo '<label>联系方式（选填，QQ/微信）<input type="text" name="contact" placeholder="方便售后联系"></label>';
             echo '<button class="btn wide" type="submit">提交订单</button></form></div>';
             return;
@@ -505,7 +506,7 @@ elseif ($path === '/buy') {
         } else {
             echo '<label>邮箱（用于接收订阅，务必填写正确）<input type="email" name="email" required placeholder="you@example.com"></label>';
         }
-        geetest_field();
+        human_field();
         echo '<label>联系方式（选填，QQ/微信）<input type="text" name="contact" placeholder="方便售后联系"></label>';
         echo '<button class="btn wide" type="submit">提交订单</button>';
         echo '</form></div>';
@@ -526,8 +527,8 @@ elseif ($path === '/order' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $st->execute([$planId]);
     $plan = $st->fetch();
     if (!$plan) { flash('套餐不存在', 'err'); redirect('/'); }
-    if (geetest_enabled()) {
-        $gt = geetest_check();
+    if (turnstile_enabled() || geetest_enabled()) {
+        $gt = human_check();
         if (empty($gt['ok'])) { flash((string)($gt['msg'] ?? '请先完成人机验证'), 'err'); redirect('/buy?plan=' . $planId); }
     }
     if (plan_kind($planId) === 'topup') {
@@ -2233,7 +2234,7 @@ elseif ($path === '/admin/settings') {
                 : '更新失败：' . $r['msg'], $r['ok'] ? 'ok' : 'err');
             redirect('/admin/settings');
         }
-        foreach (['site_name','site_url','contact','epay_url','epay_pid','epay_key','geetest_id','geetest_key','baidu_tj_code',
+        foreach (['site_name','site_url','contact','epay_url','epay_pid','epay_key','geetest_id','geetest_key','turnstile_site','turnstile_secret','baidu_tj_code',
                   'smtp_host','smtp_port','smtp_user','smtp_from','smtp_from_name','smtp_secure'] as $k) {
             if (array_key_exists($k, $_POST)) set_setting($k, trim((string)$_POST[$k]));
         }
@@ -2266,6 +2267,15 @@ elseif ($path === '/admin/settings') {
         $fullForm = isset($_POST['settings_form']) && array_key_exists('site_name', $_POST);
         if ($fullForm) {
             if (isset($_POST['geetest_form'])) set_setting('geetest_on', isset($_POST['geetest_on']) ? '1' : '0');
+            if (isset($_POST['turnstile_form'])) set_setting('turnstile_on', isset($_POST['turnstile_on']) ? '1' : '0');
+            if (isset($_POST['turnstile_on']) && isset($_POST['geetest_on'])) {
+                // 同时勾选时以 Turnstile 为准，只保留一个
+                set_setting('geetest_on', '0');
+            } elseif (isset($_POST['turnstile_on'])) {
+                set_setting('geetest_on', '0');
+            } elseif (isset($_POST['geetest_on'])) {
+                set_setting('turnstile_on', '0');
+            }
             if (isset($_POST['baidu_form'])) set_setting('baidu_tj_on', isset($_POST['baidu_tj_on']) ? '1' : '0');
             set_setting('test_mode', isset($_POST['test_mode']) ? '1' : '0');
             set_setting('notify_enabled', isset($_POST['notify_enabled']) ? '1' : '0');
@@ -2570,14 +2580,24 @@ elseif ($path === '/admin/settings') {
         echo '</div></details>';
 
 $gtOn = geetest_enabled();
+        $tsOn = turnstile_enabled();
         $tjOn = setting('baidu_tj_on') === '1' && trim((string)cfg('baidu_tj_code')) !== '';
-        echo '<details class="fold"><summary>其他配置 ' . (($gtOn || $tjOn) ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
+        echo '<details class="fold"><summary>其他配置 ' . (($gtOn || $tsOn || $tjOn) ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
         echo '<details class="fold sub"><summary>人机验证（极验 v4） ' . ($gtOn ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
         echo '<input type="hidden" name="geetest_form" value="1">';
         echo '<label class="row"><input type="checkbox" name="geetest_on" value="1"' . (setting('geetest_on') === '1' ? ' checked' : '') . '> 购买页启用极验人机验证（提交订单前必须验证通过）</label>';
         echo '<label>Captcha ID<input type="text" name="geetest_id" value="' . e(cfg('geetest_id')) . '" placeholder="极验后台的 captcha_id"></label>';
         echo '<label>Captcha Key<input type="text" name="geetest_key" value="' . e(cfg('geetest_key')) . '" placeholder="极验后台的 captcha_key"></label>';
+        echo '<p class="muted small" style="margin-top:8px">极验与 Cloudflare Turnstile 只能启用一种，勾选其中一个会自动取消另一个。</p>';
         echo '<p class="muted small" style="margin-top:8px">在极验官网「行为验证 4.0」应用里获取；配置并启用后，购买页邮箱输入框下方会出现验证，服务端会二次校验。</p>';
+        echo '</div></details>';
+
+        echo '<details class="fold sub"><summary>人机验证（Cloudflare Turnstile） ' . ($tsOn ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
+        echo '<input type="hidden" name="turnstile_form" value="1">';
+        echo '<label class="row"><input type="checkbox" name="turnstile_on" value="1"' . (setting('turnstile_on') === '1' ? ' checked' : '') . '> 购买页启用 Turnstile 人机验证（开启后替代极验）</label>';
+        echo '<label>Site Key<input type="text" name="turnstile_site" value="' . e(cfg('turnstile_site')) . '" placeholder="Turnstile 站点的 sitekey"></label>';
+        echo '<label>Secret Key<input type="text" name="turnstile_secret" value="' . e(cfg('turnstile_secret')) . '" placeholder="Turnstile 站点的 secret"></label>';
+        echo '<p class="muted small" style="margin-top:8px">Cloudflare 后台 → Turnstile → 添加站点（域名填 hidc.hidcc.bid）获取；极验与 Turnstile 只能启用一种。</p>';
         echo '</div></details>';
 
         echo '<details class="fold sub"><summary>网站统计（百度统计） ' . ($tjOn ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
@@ -2591,6 +2611,7 @@ $gtOn = geetest_enabled();
         echo '</div></details>';
 
         echo '<button class="btn wide" style="margin-top:16px">保存设置</button></form>';
+        echo '<script>(function(){var a=document.querySelector(\'input[name="geetest_on"]\'),b=document.querySelector(\'input[name="turnstile_on"]\');if(!a||!b)return;function one(src,dst){src.addEventListener("change",function(){if(src.checked)dst.checked=false;});}one(a,b);one(b,a);})();</script>';
 
         echo '<div class="panel" style="margin-top:16px"><h3>提交收录</h3>';
         echo '<p class="muted small" style="margin:0 0 10px">把 sitemap 里的 ' . count(seo_urls()) . ' 条链接主动推给搜索引擎，收录更快。百度需推送 token，Bing 需 IndexNow Key（在上方 SEO 里填）。</p>';
