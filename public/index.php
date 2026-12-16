@@ -11,7 +11,6 @@ require __DIR__ . '/../app/update.php';
 require __DIR__ . '/../app/theme.php';
 require __DIR__ . '/../app/seo.php';
 require __DIR__ . '/../app/geetest.php';
-require __DIR__ . '/../app/tongji.php';
 require __DIR__ . '/../app/stats.php';
 
 if (!is_installed()) { header('Location: /install.php'); exit; }
@@ -1261,11 +1260,6 @@ elseif ($path === '/admin/logout') {
 /* ---------- 概览 / 数据大屏 ---------- */
 elseif ($path === '/admin') {
     require_admin();
-    if (isset($_GET['tj'])) {
-        @unlink(tj_cache_file());
-        @unlink(DATA_DIR . '/tongji_cache.json');
-        redirect('/admin');
-    }
     if (isset($_GET['sync'])) {
         $t0 = microtime(true);
         $r = pool_sync_all();
@@ -1525,42 +1519,6 @@ elseif ($path === '/admin') {
             echo '<td>' . e($fmtAvg((int)$x['avg'])) . '</td></tr>';
         }
         echo '</table></div>';
-
-        /* 百度统计（配置了 API 才显示） */
-        if (tj_configured() || true) {
-        echo '<div class="panel dashpanel"><div class="paneltop"><h3>百度统计</h3>';
-        $tj = tj_overview();
-        if (!empty($tj['ok'])) {
-            echo '<span class="muted small">更新于 ' . date('H:i', (int)($tj['ts'] ?? time())) . ' · <a class="muted small" href="/admin?tj=1">刷新</a></span>';
-        }
-        echo '</div>';
-        if (empty($tj['ok'])) {
-            if (tj_configured()) {
-                echo '<p class="muted small">获取失败：' . e((string)($tj['msg'] ?? '未知')) . '</p>';
-            } else {
-                echo '<p class="muted small">百度统计数据导出服务需要昨日 PV 满 100 才能开通 API。上面的站内统计不依赖百度，已自动生效。</p>';
-            }
-        } else {
-            $tjRows = [['今日', $tj['data']['today'] ?? null], ['昨日', $tj['data']['yesterday'] ?? null]];
-            $fmtNum = function ($v, $suffix = '') {
-                if ($v === null || $v === '' || $v === '-') return '--';
-                return e((string)$v . $suffix);
-            };
-            echo '<table class="dashtable"><tr><th>日期</th><th>浏览量(PV)</th><th>访客数(UV)</th><th>IP数</th><th>跳出率</th><th>平均访问时长</th><th>转化次数</th></tr>';
-            foreach ($tjRows as $row) {
-                $d = $row[1];
-                echo '<tr><td><b>' . e($row[0]) . '</b></td>';
-                echo '<td>' . $fmtNum($d['pv_count'] ?? null) . '</td>';
-                echo '<td>' . $fmtNum($d['visitor_count'] ?? null) . '</td>';
-                echo '<td>' . $fmtNum($d['ip_count'] ?? null) . '</td>';
-                echo '<td>' . ($d && isset($d['bounce_ratio']) && $d['bounce_ratio'] !== '' ? e((string)$d['bounce_ratio'] . '%') : '--') . '</td>';
-                echo '<td>' . ($d && isset($d['avg_visit_time']) && (string)$d['avg_visit_time'] !== '' ? e(floor(((int)$d['avg_visit_time']) / 60) . '分' . ((int)$d['avg_visit_time'] % 60) . '秒') : '--') . '</td>';
-                echo '<td>' . $fmtNum($d['trans_count'] ?? null) . '</td></tr>';
-            }
-            echo '</table>';
-        }
-        echo '</div>';
-        }
 
         /* 趋势 */
         echo '<div class="panel dashpanel"><div class="paneltop"><h3>近 14 天流量</h3><span class="muted small">单位 GB</span></div>';
@@ -2281,7 +2239,7 @@ elseif ($path === '/admin/settings') {
                 : '更新失败：' . $r['msg'], $r['ok'] ? 'ok' : 'err');
             redirect('/admin/settings');
         }
-        foreach (['site_name','site_url','contact','epay_url','epay_pid','epay_key','geetest_id','geetest_key','baidu_tj_code','baidu_tj_user','baidu_tj_token','baidu_tj_siteid',
+        foreach (['site_name','site_url','contact','epay_url','epay_pid','epay_key','geetest_id','geetest_key','baidu_tj_code',
                   'smtp_host','smtp_port','smtp_user','smtp_from','smtp_from_name','smtp_secure'] as $k) {
             if (array_key_exists($k, $_POST)) set_setting($k, trim((string)$_POST[$k]));
         }
@@ -2633,11 +2591,7 @@ $gtOn = geetest_enabled();
         echo '<label class="row"><input type="checkbox" name="baidu_tj_on" value="1"' . (setting('baidu_tj_on') === '1' ? ' checked' : '') . '> 前台页面加载百度统计代码（后台页面不加载）</label>';
         echo '<label>统计代码<textarea name="baidu_tj_code" rows="9" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px" placeholder="把百度统计后台「代码获取」里的整段 &lt;script&gt; 代码粘贴进来">' . e(cfg('baidu_tj_code')) . '</textarea></label>';
         echo '<p class="muted small" style="margin-top:8px">百度统计后台 → 管理 → 代码管理 → 代码获取，整段复制粘贴即可，系统会自动识别里面的 hm.js ID；只填 32 位 ID 也能用。</p>';
-        echo '<div style="height:1px;background:rgba(255,255,255,.08);margin:18px 0"></div>';
-        echo '<p class="muted small" style="margin:0 0 12px">下面三项用于后台概览页显示百度统计的 PV / UV 等数据（管理 → 其他设置 → 数据导出服务 可获取 Token，账号填百度账号用户名）。不填不影响统计代码正常工作。</p>';
-        echo '<label>百度统计账号<input type="text" name="baidu_tj_user" value="' . e(cfg('baidu_tj_user')) . '" placeholder="百度账号用户名"></label>';
-        echo '<label>数据导出 Token<input type="text" name="baidu_tj_token" value="' . e(cfg('baidu_tj_token')) . '" placeholder="数据导出服务里获取的 token"></label>';
-        echo '<label>站点 ID（选填）<input type="text" name="baidu_tj_siteid" value="' . e(cfg('baidu_tj_siteid')) . '" placeholder="留空自动按域名匹配"></label>';
+
         echo '</div></details>';
         seo_fields();
         echo '</div></details>';
