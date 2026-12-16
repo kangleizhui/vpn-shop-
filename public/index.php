@@ -50,6 +50,9 @@ function page_head(string $title, array $opt = []): void {
         echo '<script>(function(){try{if(/MQQBrowser|QQBrowser|MicroMessenger|QQ\//i.test(navigator.userAgent))document.documentElement.classList.add("ua-qq")}catch(e){}var t=null;try{t=localStorage.getItem("dp-theme-v2")}catch(e){}if(t!=="night"&&t!=="day"){try{t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"night":"day"}catch(e){t="day"}}if(t==="night"){document.documentElement.setAttribute("data-theme","night");var m=document.querySelector("meta[name=theme-color]");if(m)m.setAttribute("content","#0D0D0C")}})();</script>';
     }
     if ($__adminArea) echo '<link rel="stylesheet" href="' . tpl_asset_url($__tplId, 'admin.css', '/assets/admin.css') . '">';
+    if (!$__adminArea) {
+        echo '<script>var _hmt=_hmt||[];(function(){var hm=document.createElement("script");hm.src="https://hm.baidu.com/hm.js?6f86c551f5ffa4424432e22465000c5d";var s=document.getElementsByTagName("script")[0];s.parentNode.insertBefore(hm,s);})();</script>';
+    }
     echo '</head><body>';
     if (!empty($opt['video'])) {
         $v = (string)$opt['video'];
