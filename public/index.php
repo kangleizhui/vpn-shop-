@@ -323,7 +323,8 @@ if ($path === '/api/hit') {
         $sid = preg_replace('/[^A-Za-z0-9_]/', '', (string)($j['sid'] ?? ''));
         if ($sid !== '' && strlen($sid) <= 40) {
             try {
-                stats_hit($sid, (string)($j['path'] ?? '/'), (int)($j['dwell'] ?? 0), (string)($j['ref'] ?? ''));
+                $vid = preg_replace('/[^A-Za-z0-9_]/', '', (string)($j['vid'] ?? ''));
+                stats_hit($sid, (string)($j['path'] ?? '/'), (int)($j['dwell'] ?? 0), (string)($j['ref'] ?? ''), $vid);
             } catch (Throwable $e) {}
         }
     }
