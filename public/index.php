@@ -12,6 +12,7 @@ require __DIR__ . '/../app/theme.php';
 require __DIR__ . '/../app/seo.php';
 require __DIR__ . '/../app/geetest.php';
 require __DIR__ . '/../app/tongji.php';
+require __DIR__ . '/../app/stats.php';
 
 if (!is_installed()) { header('Location: /install.php'); exit; }
 
@@ -72,6 +73,7 @@ HM
         );
         echo "\n";
     }
+    if (!$__adminArea) stats_snippet();
     echo '</head><body>';
     if (!empty($opt['video'])) {
         $v = (string)$opt['video'];
@@ -313,7 +315,22 @@ function plan_form(array $src, string $action, string $err, string $title): void
 }
 
 /* ================= 前台 ================= */
-if ($path === '/') {
+if ($path === '/api/hit') {
+    header('Content-Type: application/json');
+    $raw = (string)file_get_contents('php://input');
+    $j = json_decode($raw, true);
+    if (is_array($j)) {
+        $sid = preg_replace('/[^A-Za-z0-9_]/', '', (string)($j['sid'] ?? ''));
+        if ($sid !== '' && strlen($sid) <= 40) {
+            try {
+                stats_hit($sid, (string)($j['path'] ?? '/'), (int)($j['dwell'] ?? 0), (string)($j['ref'] ?? ''));
+            } catch (Throwable $e) {}
+        }
+    }
+    echo '{"ok":1}';
+    exit;
+}
+elseif ($path === '/') {
     $plans = db()->query("SELECT * FROM plans WHERE enabled=1 ORDER BY sort,id")->fetchAll();
     $servers = all_servers(true);
     page('首页', function () use ($plans, $servers) {
@@ -1489,8 +1506,29 @@ elseif ($path === '/admin') {
         }
         echo '</div></div></div>';
 
-        /* 百度统计 */
-        echo '<div class="panel dashpanel"><div class="paneltop"><h3>网站流量（百度统计）</h3>';
+        /* 网站流量（站内统计） */
+        echo '<div class="panel dashpanel"><div class="paneltop"><h3>网站流量</h3><span class="muted small">站内统计 · 实时</span></div>';
+        $stToday = stats_day(date('Y-m-d'));
+        $stYest  = stats_day(date('Y-m-d', strtotime('-1 day')));
+        $fmtAvg = function (int $sec): string {
+            if ($sec <= 0) return '--';
+            return floor($sec / 60) . '分' . ($sec % 60) . '秒';
+        };
+        echo '<table class="dashtable"><tr><th>日期</th><th>浏览量(PV)</th><th>访客数(UV)</th><th>IP数</th><th>跳出率</th><th>平均访问时长</th></tr>';
+        foreach ([['今日', $stToday], ['昨日', $stYest]] as $rw) {
+            $x = $rw[1];
+            echo '<tr><td><b>' . e($rw[0]) . '</b></td>';
+            echo '<td>' . (int)$x['pv'] . '</td>';
+            echo '<td>' . (int)$x['uv'] . '</td>';
+            echo '<td>' . (int)$x['ip'] . '</td>';
+            echo '<td>' . ($x['sess'] > 0 ? e((string)$x['bounce'] . '%') : '--') . '</td>';
+            echo '<td>' . e($fmtAvg((int)$x['avg'])) . '</td></tr>';
+        }
+        echo '</table></div>';
+
+        /* 百度统计（配置了 API 才显示） */
+        if (tj_configured() || true) {
+        echo '<div class="panel dashpanel"><div class="paneltop"><h3>百度统计</h3>';
         $tj = tj_overview();
         if (!empty($tj['ok'])) {
             echo '<span class="muted small">更新于 ' . date('H:i', (int)($tj['ts'] ?? time())) . ' · <a class="muted small" href="/admin?tj=1">刷新</a></span>';
@@ -1500,7 +1538,7 @@ elseif ($path === '/admin') {
             if (tj_configured()) {
                 echo '<p class="muted small">获取失败：' . e((string)($tj['msg'] ?? '未知')) . '</p>';
             } else {
-                echo '<p class="muted small">还没配置百度统计 API。到 <a href="/admin/settings">设置 → 其他配置 → 网站统计</a> 里填上账号、数据导出 Token 即可在这里展示。</p>';
+                echo '<p class="muted small">百度统计数据导出服务需要昨日 PV 满 100 才能开通 API。上面的站内统计不依赖百度，已自动生效。</p>';
             }
         } else {
             $tjRows = [['今日', $tj['data']['today'] ?? null], ['昨日', $tj['data']['yesterday'] ?? null]];
@@ -1522,6 +1560,7 @@ elseif ($path === '/admin') {
             echo '</table>';
         }
         echo '</div>';
+        }
 
         /* 趋势 */
         echo '<div class="panel dashpanel"><div class="paneltop"><h3>近 14 天流量</h3><span class="muted small">单位 GB</span></div>';
