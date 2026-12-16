@@ -50,18 +50,20 @@ function page_head(string $title, array $opt = []): void {
         echo '<script>(function(){try{if(/MQQBrowser|QQBrowser|MicroMessenger|QQ\//i.test(navigator.userAgent))document.documentElement.classList.add("ua-qq")}catch(e){}var t=null;try{t=localStorage.getItem("dp-theme-v2")}catch(e){}if(t!=="night"&&t!=="day"){try{t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"night":"day"}catch(e){t="day"}}if(t==="night"){document.documentElement.setAttribute("data-theme","night");var m=document.querySelector("meta[name=theme-color]");if(m)m.setAttribute("content","#0D0D0C")}})();</script>';
     }
     if ($__adminArea) echo '<link rel="stylesheet" href="' . tpl_asset_url($__tplId, 'admin.css', '/assets/admin.css') . '">';
-    if (!$__adminArea) {
-        echo <<<'HM'
+    $__tjId = trim((string)cfg('baidu_tj_id'));
+    if (!$__adminArea && setting('baidu_tj_on') === '1' && $__tjId !== '' && preg_match('/^[A-Za-z0-9]{8,64}$/', $__tjId)) {
+        echo str_replace('__TJ_ID__', $__tjId, <<<'HM'
 <script>
 var _hmt = _hmt || [];
 (function() {
   var hm = document.createElement("script");
-  hm.src = "https://hm.baidu.com/hm.js?6f86c551f5ffa4424432e22465000c5d";
+  hm.src = "https://hm.baidu.com/hm.js?__TJ_ID__";
   var s = document.getElementsByTagName("script")[0]; 
   s.parentNode.insertBefore(hm, s);
 })();
 </script>
-HM;
+HM
+        );
         echo "\n";
     }
     echo '</head><body>';
@@ -2195,7 +2197,7 @@ elseif ($path === '/admin/settings') {
                 : '更新失败：' . $r['msg'], $r['ok'] ? 'ok' : 'err');
             redirect('/admin/settings');
         }
-        foreach (['site_name','site_url','contact','epay_url','epay_pid','epay_key','geetest_id','geetest_key',
+        foreach (['site_name','site_url','contact','epay_url','epay_pid','epay_key','geetest_id','geetest_key','baidu_tj_id',
                   'smtp_host','smtp_port','smtp_user','smtp_from','smtp_from_name','smtp_secure'] as $k) {
             if (array_key_exists($k, $_POST)) set_setting($k, trim((string)$_POST[$k]));
         }
@@ -2228,6 +2230,7 @@ elseif ($path === '/admin/settings') {
         $fullForm = isset($_POST['settings_form']) && array_key_exists('site_name', $_POST);
         if ($fullForm) {
             if (isset($_POST['geetest_form'])) set_setting('geetest_on', isset($_POST['geetest_on']) ? '1' : '0');
+            if (isset($_POST['baidu_form'])) set_setting('baidu_tj_on', isset($_POST['baidu_tj_on']) ? '1' : '0');
             set_setting('test_mode', isset($_POST['test_mode']) ? '1' : '0');
             set_setting('notify_enabled', isset($_POST['notify_enabled']) ? '1' : '0');
             // 支付渠道开关：只有当前版本的表单（带 pay_form 标记）才允许改动，
@@ -2352,6 +2355,14 @@ elseif ($path === '/admin/settings') {
         echo '<label>Captcha ID<input type="text" name="geetest_id" value="' . e(cfg('geetest_id')) . '" placeholder="极验后台的 captcha_id"></label>';
         echo '<label>Captcha Key<input type="text" name="geetest_key" value="' . e(cfg('geetest_key')) . '" placeholder="极验后台的 captcha_key"></label>';
         echo '<p class="muted small" style="margin-top:8px">在极验官网「行为验证 4.0」应用里获取；配置并启用后，购买页邮箱输入框下方会出现验证，服务端会二次校验。</p>';
+        echo '</div></details>';
+
+        $tjOn = setting('baidu_tj_on') === '1' && trim((string)cfg('baidu_tj_id')) !== '';
+        echo '<details class="fold"><summary>网站统计（百度统计） ' . ($tjOn ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
+        echo '<input type="hidden" name="baidu_form" value="1">';
+        echo '<label class="row"><input type="checkbox" name="baidu_tj_on" value="1"' . (setting('baidu_tj_on') === '1' ? ' checked' : '') . '> 前台页面加载百度统计代码（后台页面不加载）</label>';
+        echo '<label>站点 ID（hm.js? 后面那串）<input type="text" name="baidu_tj_id" value="' . e(cfg('baidu_tj_id')) . '" placeholder="例如 6f86c551f5ffa4424432e22465000c5d"></label>';
+        echo '<p class="muted small" style="margin-top:8px">在百度统计后台「管理 → 代码管理 → 代码获取」里复制 hm.js? 后面的 32 位 ID，粘贴到这里即可，不用放整段 JS。</p>';
         echo '</div></details>';
 
         $navLinks = nav_links();
