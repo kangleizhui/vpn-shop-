@@ -215,6 +215,8 @@
 
     function isPage(u) {
       if (!u || u.origin !== location.origin) return false;
+      // 从后台管理页出发的跳转不做无刷新：否则头部和抽屉还停留在后台版本（点「返回前台」后抽屉仍是 MENU MANAGE）
+      if (/^\/admin(\/|$)/.test(location.pathname)) return false;
       var p = u.pathname;
       if (/^\/(admin|assets|dl|templates|notify|pay|api|s)(\/|$)/.test(p)) return false;
       if (/\.[a-z0-9]{2,5}$/i.test(p)) return false;
