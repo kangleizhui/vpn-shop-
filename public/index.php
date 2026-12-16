@@ -51,7 +51,18 @@ function page_head(string $title, array $opt = []): void {
     }
     if ($__adminArea) echo '<link rel="stylesheet" href="' . tpl_asset_url($__tplId, 'admin.css', '/assets/admin.css') . '">';
     if (!$__adminArea) {
-        echo '<script>var _hmt=_hmt||[];(function(){var hm=document.createElement("script");hm.src="https://hm.baidu.com/hm.js?6f86c551f5ffa4424432e22465000c5d";var s=document.getElementsByTagName("script")[0];s.parentNode.insertBefore(hm,s);})();</script>';
+        echo <<<'HM'
+<script>
+var _hmt = _hmt || [];
+(function() {
+  var hm = document.createElement("script");
+  hm.src = "https://hm.baidu.com/hm.js?6f86c551f5ffa4424432e22465000c5d";
+  var s = document.getElementsByTagName("script")[0]; 
+  s.parentNode.insertBefore(hm, s);
+})();
+</script>
+HM;
+        echo "\n";
     }
     echo '</head><body>';
     if (!empty($opt['video'])) {
