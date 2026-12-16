@@ -1,0 +1,143 @@
+<?php
+/* 极验 v4 行为验证（购买页提交订单前） */
+
+function geetest_enabled(): bool {
+    return setting('geetest_on') === '1'
+        && trim(cfg('geetest_id')) !== ''
+        && trim(cfg('geetest_key')) !== '';
+}
+
+/** 购买页表单里的验证组件（放在邮箱输入框下面） */
+function geetest_field(): void {
+    if (!geetest_enabled()) return;
+    $id = trim(cfg('geetest_id'));
+    echo '<link rel="dns-prefetch" href="//static.geetest.com">'
+       . '<link rel="preconnect" href="https://static.geetest.com" crossorigin>';
+    echo '<div class="gt-box" id="gtBox" style="margin:12px 0 4px;min-height:44px">'
+       . '<div class="gt-tip" id="gtTip" style="font-size:12px;opacity:.7">正在加载人机验证…</div></div>';
+    echo '<input type="hidden" name="lot_number" value="">'
+       . '<input type="hidden" name="captcha_output" value="">'
+       . '<input type="hidden" name="pass_token" value="">'
+       . '<input type="hidden" name="gen_time" value="">';
+    $js = <<<'JS'
+<script>(function(){
+var box=document.getElementById("gtBox");if(!box)return;
+var form=box.closest("form"),tip=document.getElementById("gtTip");
+var ready=false,ok=false,inited=false,tries=0,ID=__GT_ID__;
+function fill(o){["lot_number","captcha_output","pass_token","gen_time"].forEach(function(k){
+  var el=form.querySelector('input[name="'+k+'"]');if(el)el.value=o[k]||"";});}
+function setTip(msg,color){
+  if(!tip)return;
+  tip.textContent=msg;tip.className="gt-tip"+(color?" err":"");
+  tip.style.cssText="font-size:12px;display:block;opacity:.8"+(color?";color:"+color:"");
+}
+function hideTip(){if(tip)tip.style.display="none";}
+function actionTip(msg,btnText,fn){
+  if(!tip)return;
+  tip.textContent="";tip.className="gt-tip err";
+  tip.style.cssText="font-size:12px;display:block;opacity:1";
+  tip.appendChild(document.createTextNode(msg+" "));
+  var b=document.createElement("button");b.type="button";b.textContent=btnText;
+  b.style.cssText="margin-left:2px;padding:2px 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit;font-size:12px;cursor:pointer";
+  b.onclick=function(e){e.preventDefault();fn();};
+  tip.appendChild(b);
+}
+function reloadGT(){
+  if(typeof initGeetest4==="function"){inited=false;initGT();return;}
+  tries=0;setTip("正在加载人机验证…");load();
+}
+function initGT(){
+  if(inited||ready)return;inited=true;
+  try{
+    initGeetest4({captchaId:ID,product:"float",language:"zho",nativeButton:{width:"100%",height:"44px"}},function(cap){
+      cap.appendTo("#gtBox");
+      cap.onReady(function(){ready=true;hideTip();});
+      cap.onSuccess(function(){var r=cap.getValidate()||{};ok=true;fill(r);
+        setTip("验证通过","#5fd18d");
+        var bt=form.querySelector('button[type="submit"]');if(bt)bt.textContent="验证通过，点击提交订单";});
+      cap.onError(function(){inited=false;actionTip("人机验证加载失败","重新加载",reloadGT);});
+    });
+  }catch(e){inited=false;actionTip("人机验证加载失败","重新加载",reloadGT);}
+}
+function load(){
+  if(inited||ready)return;
+  if(typeof window.initGeetest4==="function"){initGT();return;}
+  tries++;
+  var done=false;
+  var s=document.createElement("script");
+  s.src="https://static.geetest.com/v4/gt4.js?t="+Date.now();
+  var timer=setTimeout(function(){if(done)return;done=true;cleanup();next();},6000);
+  function cleanup(){s.onload=s.onerror=null;if(s.parentNode)s.parentNode.removeChild(s);}
+  s.onload=function(){if(done)return;done=true;clearTimeout(timer);
+    if(typeof window.initGeetest4==="function"){initGT();}else{cleanup();next();}};
+  s.onerror=function(){if(done)return;done=true;clearTimeout(timer);cleanup();next();};
+  document.head.appendChild(s);
+  function next(){
+    if(ready||inited)return;
+    if(tries<4){setTimeout(load,300+tries*400);}
+    else{actionTip("人机验证脚本加载失败","点此重试",reloadGT);}
+  }
+}
+form.addEventListener("submit",function(e){
+  if(ok)return;e.preventDefault();
+  var em=form.querySelector('input[name="email"]');
+  if(em&&em.type==="email"&&!em.value.trim()){if(em.reportValidity)em.reportValidity();em.focus();return;}
+  if(!ready){setTip("人机验证还在加载，请稍候");return;}
+  setTip("请先完成上方的人机验证再提交订单","#ff6b6b");
+});
+window.addEventListener("online",function(){if(!ready&&!inited){tries=0;setTip("正在加载人机验证…");load();}});
+load();
+})();</script>
+JS;
+    echo str_replace('__GT_ID__', json_encode($id), $js);
+}
+
+/** 服务端二次校验；极验接口异常时放行（官方建议，避免验证服务故障阻断下单） */
+function geetest_check(): array {
+    if (!geetest_enabled()) return ['ok' => true, 'skip' => true];
+    $lot = trim((string)($_POST['lot_number'] ?? ''));
+    $out = trim((string)($_POST['captcha_output'] ?? ''));
+    $tok = trim((string)($_POST['pass_token'] ?? ''));
+    $gen = trim((string)($_POST['gen_time'] ?? ''));
+    if ($lot === '' || $out === '' || $tok === '' || $gen === '') {
+        return ['ok' => false, 'msg' => '请先完成人机验证再提交订单'];
+    }
+    $key  = trim(cfg('geetest_key'));
+    $id   = trim(cfg('geetest_id'));
+    $sign = hash_hmac('sha256', $lot, $key);
+    $body = http_build_query([
+        'lot_number'     => $lot,
+        'captcha_output' => $out,
+        'pass_token'     => $tok,
+        'gen_time'       => $gen,
+        'sign_token'     => $sign,
+    ]);
+    $url = 'https://gcaptcha4.geetest.com/validate?captcha_id=' . rawurlencode($id);
+    $resp = ''; $code = 0;
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $body,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_TIMEOUT        => 6,
+            CURLOPT_HTTPHEADER     => ['Content-Type: application/x-www-form-urlencoded'],
+        ]);
+        $resp = (string)curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+    }
+    if ($code !== 200 || $resp === '') {
+        slog('warn', 'geetest_validate_error http=' . $code);
+        return ['ok' => true, 'failopen' => true];
+    }
+    $j = json_decode($resp, true);
+    if (!is_array($j)) {
+        slog('warn', 'geetest_validate_badjson');
+        return ['ok' => true, 'failopen' => true];
+    }
+    if (($j['result'] ?? '') === 'success') return ['ok' => true];
+    slog('warn', 'geetest_fail reason=' . (string)($j['reason'] ?? '') . ' ip=' . (string)($_SERVER['REMOTE_ADDR'] ?? ''));
+    return ['ok' => false, 'msg' => '人机验证未通过，请重新验证后再提交'];
+}

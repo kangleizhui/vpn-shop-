@@ -10,6 +10,7 @@ require __DIR__ . '/../app/notify.php';
 require __DIR__ . '/../app/update.php';
 require __DIR__ . '/../app/theme.php';
 require __DIR__ . '/../app/seo.php';
+require __DIR__ . '/../app/geetest.php';
 
 if (!is_installed()) { header('Location: /install.php'); exit; }
 
@@ -435,6 +436,7 @@ elseif ($path === '/buy') {
             } else {
                 echo '<label>邮箱（必须是已购买套餐的邮箱）<input type="email" name="email" required placeholder="you@example.com"></label>';
             }
+            geetest_field();
             echo '<label>联系方式（选填，QQ/微信）<input type="text" name="contact" placeholder="方便售后联系"></label>';
             echo '<button class="btn wide" type="submit">提交订单</button></form></div>';
             return;
@@ -465,6 +467,7 @@ elseif ($path === '/buy') {
         } else {
             echo '<label>邮箱（用于接收订阅，务必填写正确）<input type="email" name="email" required placeholder="you@example.com"></label>';
         }
+        geetest_field();
         echo '<label>联系方式（选填，QQ/微信）<input type="text" name="contact" placeholder="方便售后联系"></label>';
         echo '<button class="btn wide" type="submit">提交订单</button>';
         echo '</form></div>';
@@ -485,6 +488,10 @@ elseif ($path === '/order' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $st->execute([$planId]);
     $plan = $st->fetch();
     if (!$plan) { flash('套餐不存在', 'err'); redirect('/'); }
+    if (geetest_enabled()) {
+        $gt = geetest_check();
+        if (empty($gt['ok'])) { flash((string)($gt['msg'] ?? '请先完成人机验证'), 'err'); redirect('/buy?plan=' . $planId); }
+    }
     if (plan_kind($planId) === 'topup') {
         $target = trim((string)($_POST['target'] ?? ''));
         if ($target !== '') {
@@ -2174,7 +2181,7 @@ elseif ($path === '/admin/settings') {
                 : '更新失败：' . $r['msg'], $r['ok'] ? 'ok' : 'err');
             redirect('/admin/settings');
         }
-        foreach (['site_name','site_url','contact','epay_url','epay_pid','epay_key',
+        foreach (['site_name','site_url','contact','epay_url','epay_pid','epay_key','geetest_id','geetest_key',
                   'smtp_host','smtp_port','smtp_user','smtp_from','smtp_from_name','smtp_secure'] as $k) {
             if (array_key_exists($k, $_POST)) set_setting($k, trim((string)$_POST[$k]));
         }
@@ -2206,6 +2213,7 @@ elseif ($path === '/admin/settings') {
         // 只有完整表单提交才处理这些"未勾选=关闭"的字段，避免局部 POST 把配置清空
         $fullForm = isset($_POST['settings_form']) && array_key_exists('site_name', $_POST);
         if ($fullForm) {
+            if (isset($_POST['geetest_form'])) set_setting('geetest_on', isset($_POST['geetest_on']) ? '1' : '0');
             set_setting('test_mode', isset($_POST['test_mode']) ? '1' : '0');
             set_setting('notify_enabled', isset($_POST['notify_enabled']) ? '1' : '0');
             // 支付渠道开关：只有当前版本的表单（带 pay_form 标记）才允许改动，
@@ -2321,6 +2329,15 @@ elseif ($path === '/admin/settings') {
         echo '<label>站点名称<input type="text" name="site_name" value="' . e(cfg('site_name', '云商城')) . '"></label>';
         echo '<label>站点地址（支付回调需要）<input type="text" name="site_url" value="' . e(cfg('site_url')) . '" placeholder="https://你的域名"></label>';
         echo '<label>客服联系方式<input type="text" name="contact" value="' . e(cfg('contact')) . '"></label>';
+        echo '</div></details>';
+
+        $gtOn = geetest_enabled();
+        echo '<details class="fold"><summary>人机验证（极验 v4） ' . ($gtOn ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
+        echo '<input type="hidden" name="geetest_form" value="1">';
+        echo '<label class="row"><input type="checkbox" name="geetest_on" value="1"' . (setting('geetest_on') === '1' ? ' checked' : '') . '> 购买页启用极验人机验证（提交订单前必须验证通过）</label>';
+        echo '<label>Captcha ID<input type="text" name="geetest_id" value="' . e(cfg('geetest_id')) . '" placeholder="极验后台的 captcha_id"></label>';
+        echo '<label>Captcha Key<input type="text" name="geetest_key" value="' . e(cfg('geetest_key')) . '" placeholder="极验后台的 captcha_key"></label>';
+        echo '<p class="muted small" style="margin-top:8px">在极验官网「行为验证 4.0」应用里获取；配置并启用后，购买页邮箱输入框下方会出现验证，服务端会二次校验。</p>';
         echo '</div></details>';
 
         $navLinks = nav_links();
