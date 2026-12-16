@@ -2353,26 +2353,7 @@ elseif ($path === '/admin/settings') {
         echo '<label>客服联系方式<input type="text" name="contact" value="' . e(cfg('contact')) . '"></label>';
         echo '</div></details>';
 
-        $gtOn = geetest_enabled();
-        $tjOn = setting('baidu_tj_on') === '1' && trim((string)cfg('baidu_tj_code')) !== '';
-        echo '<details class="fold"><summary>其他配置 ' . (($gtOn || $tjOn) ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
-        echo '<details class="fold sub"><summary>人机验证（极验 v4） ' . ($gtOn ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
-        echo '<input type="hidden" name="geetest_form" value="1">';
-        echo '<label class="row"><input type="checkbox" name="geetest_on" value="1"' . (setting('geetest_on') === '1' ? ' checked' : '') . '> 购买页启用极验人机验证（提交订单前必须验证通过）</label>';
-        echo '<label>Captcha ID<input type="text" name="geetest_id" value="' . e(cfg('geetest_id')) . '" placeholder="极验后台的 captcha_id"></label>';
-        echo '<label>Captcha Key<input type="text" name="geetest_key" value="' . e(cfg('geetest_key')) . '" placeholder="极验后台的 captcha_key"></label>';
-        echo '<p class="muted small" style="margin-top:8px">在极验官网「行为验证 4.0」应用里获取；配置并启用后，购买页邮箱输入框下方会出现验证，服务端会二次校验。</p>';
-        echo '</div></details>';
-
-        echo '<details class="fold sub"><summary>网站统计（百度统计） ' . ($tjOn ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
-        echo '<input type="hidden" name="baidu_form" value="1">';
-        echo '<label class="row"><input type="checkbox" name="baidu_tj_on" value="1"' . (setting('baidu_tj_on') === '1' ? ' checked' : '') . '> 前台页面加载百度统计代码（后台页面不加载）</label>';
-        echo '<label>统计代码<textarea name="baidu_tj_code" rows="9" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px" placeholder="把百度统计后台「代码获取」里的整段 &lt;script&gt; 代码粘贴进来">' . e(cfg('baidu_tj_code')) . '</textarea></label>';
-        echo '<p class="muted small" style="margin-top:8px">百度统计后台 → 管理 → 代码管理 → 代码获取，整段复制粘贴即可，系统会自动识别里面的 hm.js ID；只填 32 位 ID 也能用。</p>';
-        echo '</div></details>';
-        seo_fields();
-        echo '</div></details>';
-
+        
         $navLinks = nav_links();
         echo '<details class="fold"><summary>导航菜单</summary><div class="foldbody">';
         echo '<p class="muted small" style="margin:0 0 14px">首页左上角三条杠里的自定义入口。链接支持 <code>https://</code> 开头的外部地址，或 <code>/</code> 开头的站内路径；最多 12 条。</p>';
@@ -2537,6 +2518,26 @@ elseif ($path === '/admin/settings') {
         echo '<details class="fold"><summary>管理员密码</summary><div class="foldbody">';
         echo '<label>新密码（至少 8 位，留空不修改）<input type="password" name="new_admin_pass" autocomplete="new-password" minlength="8"></label>';
         echo '<label>确认新密码<input type="password" name="new_admin_pass2" autocomplete="new-password" minlength="8"></label>';
+        echo '</div></details>';
+
+$gtOn = geetest_enabled();
+        $tjOn = setting('baidu_tj_on') === '1' && trim((string)cfg('baidu_tj_code')) !== '';
+        echo '<details class="fold"><summary>其他配置 ' . (($gtOn || $tjOn) ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
+        echo '<details class="fold sub"><summary>人机验证（极验 v4） ' . ($gtOn ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
+        echo '<input type="hidden" name="geetest_form" value="1">';
+        echo '<label class="row"><input type="checkbox" name="geetest_on" value="1"' . (setting('geetest_on') === '1' ? ' checked' : '') . '> 购买页启用极验人机验证（提交订单前必须验证通过）</label>';
+        echo '<label>Captcha ID<input type="text" name="geetest_id" value="' . e(cfg('geetest_id')) . '" placeholder="极验后台的 captcha_id"></label>';
+        echo '<label>Captcha Key<input type="text" name="geetest_key" value="' . e(cfg('geetest_key')) . '" placeholder="极验后台的 captcha_key"></label>';
+        echo '<p class="muted small" style="margin-top:8px">在极验官网「行为验证 4.0」应用里获取；配置并启用后，购买页邮箱输入框下方会出现验证，服务端会二次校验。</p>';
+        echo '</div></details>';
+
+        echo '<details class="fold sub"><summary>网站统计（百度统计） ' . ($tjOn ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
+        echo '<input type="hidden" name="baidu_form" value="1">';
+        echo '<label class="row"><input type="checkbox" name="baidu_tj_on" value="1"' . (setting('baidu_tj_on') === '1' ? ' checked' : '') . '> 前台页面加载百度统计代码（后台页面不加载）</label>';
+        echo '<label>统计代码<textarea name="baidu_tj_code" rows="9" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px" placeholder="把百度统计后台「代码获取」里的整段 &lt;script&gt; 代码粘贴进来">' . e(cfg('baidu_tj_code')) . '</textarea></label>';
+        echo '<p class="muted small" style="margin-top:8px">百度统计后台 → 管理 → 代码管理 → 代码获取，整段复制粘贴即可，系统会自动识别里面的 hm.js ID；只填 32 位 ID 也能用。</p>';
+        echo '</div></details>';
+        seo_fields();
         echo '</div></details>';
 
         echo '<button class="btn wide" style="margin-top:16px">保存设置</button></form>';
