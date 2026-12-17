@@ -33,7 +33,7 @@ function render(){
   if(typeof window.turnstile==="undefined"||typeof window.turnstile.render!=="function")return false;
   if(inited)return true;
   try{
-    window.turnstile.render("#tsWidget",{sitekey:SITE,theme:"dark",language:"zh-cn",
+    window.turnstile.render("#tsWidget",{sitekey:SITE,theme:"dark",language:"zh-cn","response-field":false,
       callback:function(t){tok(t);hideTip();},
       "expired-callback":function(){tok("");setTip("验证已过期，请重新验证","#ff6b6b");},
       "error-callback":function(){tok("");actionTip("人机验证加载失败","点此重试",reload);return true;}
