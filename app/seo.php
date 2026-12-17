@@ -567,6 +567,10 @@ function seo_fields(): void
     if ($key !== '') echo ' 验证文件：<a href="/' . e($key) . '.txt" target="_blank">/' . e($key) . '.txt</a>';
     echo '</p>';
     echo '<p class="muted small" style="margin:8px 0 0">自动生成：<a target="_blank" href="/robots.txt">robots.txt</a> · <a target="_blank" href="/sitemap.xml">sitemap.xml</a></p>';
+    echo '<div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(127,127,127,.18)">';
+    echo '<h4 style="margin:0 0 6px">提交收录</h4>';
+    echo '<p class="muted small" style="margin:0 0 8px">把 sitemap 里的 ' . count(seo_urls()) . ' 条链接主动推给搜索引擎，收录更快。百度需推送 token，Bing 需 IndexNow Key（在上面填好）。</p>';
+    echo '<button type="button" class="btn ghost" id="seoPingBtn">立即推送</button></div>';
     echo '</div></details>';
 
     $siteJs = json_encode($site, JSON_UNESCAPED_UNICODE);
@@ -579,6 +583,13 @@ var SITE=' . $siteJs . ';
 });
 var g=document.getElementById("seo-genkey");
 if(g)g.addEventListener("click",function(e){e.preventDefault();var a="abcdef0123456789",s="";for(var i=0;i<32;i++)s+=a[Math.floor(Math.random()*a.length)];var el=document.getElementById("seo_indexnow_key");if(el){el.value=s;el.focus();}});
+var pb=document.getElementById("seoPingBtn");
+if(pb)pb.addEventListener("click",function(e){e.preventDefault();
+  var f=document.createElement("form");f.method="post";f.style.display="none";
+  var cs=document.querySelector("input[name=_csrf]");
+  if(cs){var c=document.createElement("input");c.type="hidden";c.name="_csrf";c.value=cs.value;f.appendChild(c);}
+  var a=document.createElement("input");a.type="hidden";a.name="act";a.value="ping";f.appendChild(a);
+  document.body.appendChild(f);f.submit();});
 if(location.hash==="#seo"){var d=document.getElementById("seo");if(d)d.open=true;}
 })();</script>';
 }

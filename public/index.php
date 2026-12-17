@@ -2614,11 +2614,6 @@ $gtOn = geetest_enabled();
         echo '<button class="btn wide" style="margin-top:16px">保存设置</button></form>';
         echo '<script>(function(){var a=document.querySelector(\'input[name="geetest_on"]\'),b=document.querySelector(\'input[name="turnstile_on"]\');if(!a||!b)return;function one(src,dst){src.addEventListener("change",function(){if(src.checked)dst.checked=false;});}one(a,b);one(b,a);})();</script>';
 
-        echo '<div class="panel" style="margin-top:16px"><h3>提交收录</h3>';
-        echo '<p class="muted small" style="margin:0 0 10px">把 sitemap 里的 ' . count(seo_urls()) . ' 条链接主动推给搜索引擎，收录更快。百度需推送 token，Bing 需 IndexNow Key（在上方 SEO 里填）。</p>';
-        echo '<form method="post" style="margin:0"><input type="hidden" name="act" value="ping">' . csrf_field()
-           . '<button class="btn ghost">立即推送</button></form></div>';
-
         echo '<script>(function(){'
             . 'var root=document.documentElement,hex=document.getElementById("themeHex"),acc=document.getElementById("themeAccent"),'
             . 'rng=document.getElementById("alphaRange"),out=document.getElementById("alphaOut"),chip=document.getElementById("colorChip");'
