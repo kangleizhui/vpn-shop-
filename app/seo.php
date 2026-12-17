@@ -44,18 +44,15 @@ function seo_defaults(): array
         // 站长验证
         'verify_google'     => '',
         'verify_bing'       => '',
-        'verify_baidu'      => '',
         'verify_yandex'     => '',
         'verify_360'        => '',
         'verify_sogou'      => '',
         // 统计与自定义代码
         'ga4'               => '',
-        'baidu_hm'          => '',
         'cf_token'          => '',
         'head_code'         => '',
         'body_code'         => '',
         // 主动推送
-        'baidu_push_token'  => '',
         'indexnow_key'      => '',
     ];
 }
@@ -291,7 +288,6 @@ function seo_head_html(array $m): string
     $verify = [
         'google-site-verification' => $s['verify_google'],
         'msvalidate.01'            => $s['verify_bing'],
-        'baidu-site-verification'  => $s['verify_baidu'],
         'yandex-verification'      => $s['verify_yandex'],
         '360-site-verification'    => $s['verify_360'],
         'sogou_site_verification'  => $s['verify_sogou'],
@@ -315,10 +311,6 @@ function seo_analytics(): string
     if ($ga !== '' && preg_match('/^(G|UA)-[A-Z0-9\-]+$/i', $ga)) {
         $h .= '<script async src="https://www.googletagmanager.com/gtag/js?id=' . e($ga) . '"></script>'
             . '<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag("js",new Date());gtag("config","' . e($ga) . '");</script>';
-    }
-    $hm = trim($s['baidu_hm']);
-    if ($hm !== '' && preg_match('/^[a-f0-9]{8,64}$/i', $hm)) {
-        $h .= '<script>var _hmt=_hmt||[];(function(){var hm=document.createElement("script");hm.src="https://hm.baidu.com/hm.js?' . e($hm) . '";var s=document.getElementsByTagName("script")[0];s.parentNode.insertBefore(hm,s);})();</script>';
     }
     $cf = trim($s['cf_token']);
     if ($cf !== '' && preg_match('/^[a-zA-Z0-9]{10,64}$/', $cf)) {
@@ -455,19 +447,6 @@ function seo_ping_all(): array
     $urls = array_column(seo_urls(), 'loc');
     $out  = ['time' => date('Y-m-d H:i:s'), 'total' => count($urls), 'items' => []];
 
-    $token = trim((string)seo_get('baidu_push_token'));
-    if ($token !== '') {
-        $host = parse_url(seo_base(), PHP_URL_HOST) ?: '';
-        $r = seo_http(
-            'http://data.zz.baidu.com/urls?site=' . urlencode((string)$host) . '&token=' . urlencode($token),
-            implode("\n", $urls),
-            ['Content-Type: text/plain']
-        );
-        $out['items'][] = ['name' => '百度', 'code' => $r['code'], 'body' => mb_substr($r['body'], 0, 400), 'err' => $r['err']];
-    } else {
-        $out['items'][] = ['name' => '百度', 'code' => 0, 'body' => '未填写推送 token，已跳过', 'err' => ''];
-    }
-
     $key = trim((string)seo_get('indexnow_key'));
     if ($key !== '') {
         $host = parse_url(seo_base(), PHP_URL_HOST) ?: '';
@@ -555,13 +534,10 @@ function seo_fields(): void
     echo '<label class="row" style="margin-top:8px"><input type="checkbox" name="og_clear" value="1"> 清除已上传的分享图</label>';
 
     seo_f('verify_google', 'Google 验证码', 'Search Console');
-    seo_f('verify_baidu', '百度验证码', '搜索资源平台');
     seo_f('verify_bing', 'Bing 验证码', 'Webmaster');
 
     seo_f('ga4', 'GA4 统计 ID', 'G-XXXXXXX，可留空');
-    seo_f('baidu_hm', '百度统计 ID', '可留空');
     seo_f('head_code', '自定义 head 代码', '可留空', '', 3);
-    seo_f('baidu_push_token', '百度推送 token', '可留空');
     seo_f('indexnow_key', 'IndexNow Key', '8 位以上字母数字，可留空');
     echo '<p class="muted small" style="margin:8px 0 0">不知道填什么就点 <a href="#" id="seo-genkey">随机生成</a>。';
     if ($key !== '') echo ' 验证文件：<a href="/' . e($key) . '.txt" target="_blank">/' . e($key) . '.txt</a>';
@@ -569,7 +545,7 @@ function seo_fields(): void
     echo '<p class="muted small" style="margin:8px 0 0">自动生成：<a target="_blank" href="/robots.txt">robots.txt</a> · <a target="_blank" href="/sitemap.xml">sitemap.xml</a></p>';
     echo '<div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(127,127,127,.18)">';
     echo '<h4 style="margin:0 0 6px">提交收录</h4>';
-    echo '<p class="muted small" style="margin:0 0 8px">把 sitemap 里的 ' . count(seo_urls()) . ' 条链接主动推给搜索引擎，收录更快。百度需推送 token，Bing 需 IndexNow Key（在上面填好）。</p>';
+    echo '<p class="muted small" style="margin:0 0 8px">把 sitemap 里的 ' . count(seo_urls()) . ' 条链接主动推给搜索引擎，收录更快。Bing 需 IndexNow Key（在上面填好）。</p>';
     echo '<button type="button" class="btn ghost" id="seoPingBtn">立即推送</button></div>';
     echo '</div></details>';
 
@@ -600,8 +576,8 @@ function seo_save(array $post, array $files, string &$err = ''): void
     $text = ['home_title','home_desc','home_keywords','title_tpl','desc','keywords','lang','author',
              'robots','sitemap_extra','og_type','og_image','twitter_card','twitter_site',
              'org_name','org_logo','org_phone','org_email','jsonld_extra',
-             'verify_google','verify_bing','verify_baidu','verify_yandex','verify_360','verify_sogou',
-             'ga4','baidu_hm','cf_token','head_code','body_code','baidu_push_token','indexnow_key'];
+             'verify_google','verify_bing','verify_yandex','verify_360','verify_sogou',
+             'ga4','cf_token','head_code','body_code','indexnow_key'];
     foreach ($text as $k) {
         if (!array_key_exists('seo_' . $k, $post)) continue;
         $v = trim((string)$post['seo_' . $k]);
