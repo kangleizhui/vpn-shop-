@@ -512,3 +512,12 @@ form.filterbar,form.panel.filterbar{position:relative;z-index:40}
 /* 面板直接子元素原本统一 z-index:1，兄弟之间按 DOM 顺序叠放，
    导致后面的日期控件盖住前面展开的下拉菜单。筛选条内改为同级叠放。 */
 main.wrap .panel.filterbar > *{z-index:auto !important}
+
+/* 手机端：设置页说明文字/按钮不超长 */
+@media(max-width:760px){
+  details.fold .foldbody{padding:4px 14px 18px}
+  details.fold.sub{padding:0 12px}
+  details.fold .foldbody p,details.fold .foldbody label{overflow-wrap:anywhere;word-break:break-word}
+  details.fold .foldbody .btn{max-width:100%;white-space:normal;text-align:left;line-height:1.45;height:auto;padding:9px 12px}
+  details.fold .foldbody input[type=text],details.fold .foldbody input[type=email],details.fold .foldbody input[type=password],details.fold .foldbody textarea{max-width:100%;box-sizing:border-box}
+}

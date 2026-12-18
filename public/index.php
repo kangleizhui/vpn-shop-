@@ -13,6 +13,7 @@ require __DIR__ . '/../app/seo.php';
 require __DIR__ . '/../app/geetest.php';
 require __DIR__ . '/../app/turnstile.php';
 require __DIR__ . '/../app/stats.php';
+require __DIR__ . '/../app/tongji.php';
 
 if (!is_installed()) { header('Location: /install.php'); exit; }
 
@@ -1502,7 +1503,8 @@ elseif ($path === '/admin') {
         }
         echo '</div></div></div>';
 
-        /* 网站流量（站内统计）—— 紧凑一行 */
+        /* 网站流量（百度统计 API；未接上时显示站内统计兜底） */
+        $tj = tj_overview();
         $stToday = stats_day(date('Y-m-d'));
         $stYest  = stats_day(date('Y-m-d', strtotime('-1 day')));
         $fmtAvg = function (int $sec): string {
@@ -1511,9 +1513,25 @@ elseif ($path === '/admin') {
         };
         echo '<div class="panel dashpanel" style="padding:10px 16px;margin:0 0 10px">';
         echo '<div style="display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;font-size:12px;line-height:1.6">';
-        echo '<b style="font-size:13px">网站流量</b>';
-        echo '<span>今日 <b>' . (int)$stToday['pv'] . '</b> PV · <b>' . (int)$stToday['uv'] . '</b> UV · <b>' . (int)$stToday['ip'] . '</b> IP · 跳出率 <b>' . ($stToday['sess'] > 0 ? e((string)$stToday['bounce'] . '%') : '--') . '</b> · 平均 <b>' . e($fmtAvg((int)$stToday['avg'])) . '</b></span>';
-        echo '<span class="muted small">昨日 ' . (int)$stYest['pv'] . ' PV · ' . (int)$stYest['uv'] . ' UV · ' . (int)$stYest['ip'] . ' IP</span>';
+        if (!empty($tj['ok'])) {
+            $td = $tj['data']['today'] ?? null;
+            $yd = $tj['data']['yesterday'] ?? null;
+            echo '<b style="font-size:13px">网站流量</b><span class="pill ok">百度统计</span>';
+            if (is_array($td)) {
+                echo '<span>今日 <b>' . (int)$td['pv'] . '</b> PV · <b>' . (int)$td['uv'] . '</b> UV · <b>' . (int)$td['ip'] . '</b> IP · 跳出率 <b>' . ($td['pv'] > 0 ? e((string)round((float)$td['bounce'], 1) . '%') : '--') . '</b> · 平均 <b>' . e($fmtAvg((int)$td['avg'])) . '</b></span>';
+            } else {
+                echo '<span class="muted">今日暂无数据（百度统计按天延迟，稍后再看）</span>';
+            }
+            if (is_array($yd)) {
+                echo '<span class="muted small">昨日 ' . (int)$yd['pv'] . ' PV · ' . (int)$yd['uv'] . ' UV · ' . (int)$yd['ip'] . ' IP</span>';
+            }
+            echo '<a class="muted small" href="/admin/settings#tj" style="margin-left:auto">百度统计设置 →</a>';
+        } else {
+            echo '<b style="font-size:13px">网站流量</b><span class="pill warn">站内统计</span>';
+            echo '<span>今日 <b>' . (int)$stToday['pv'] . '</b> PV · <b>' . (int)$stToday['uv'] . '</b> UV · <b>' . (int)$stToday['ip'] . '</b> IP · 跳出率 <b>' . ($stToday['sess'] > 0 ? e((string)$stToday['bounce'] . '%') : '--') . '</b> · 平均 <b>' . e($fmtAvg((int)$stToday['avg'])) . '</b></span>';
+            echo '<span class="muted small">昨日 ' . (int)$stYest['pv'] . ' PV · ' . (int)$stYest['uv'] . ' UV · ' . (int)$stYest['ip'] . ' IP</span>';
+            echo '<span class="muted small">百度统计：' . e((string)($tj['msg'] ?? '未接上')) . ' · <a href="/admin/settings#tj">去配置百度统计</a></span>';
+        }
         echo '</div></div>';
 
         /* 趋势 */
@@ -2113,6 +2131,18 @@ elseif ($path === '/admin/settings') {
         csrf_check();
         $act = (string)($_POST['act'] ?? 'save');
 
+        // 百度统计：授权码换 token / 手动刷新 token
+        if ($act === 'tj_auth') {
+            $r = tj_exchange_code((string)($_POST['tj_code'] ?? ''));
+            flash($r['ok'] ? '百度统计授权成功，已拿到 access_token' : ('授权失败：' . $r['msg']), $r['ok'] ? 'ok' : 'err');
+            redirect('/admin/settings#tj');
+        }
+        if ($act === 'tj_refresh') {
+            $r = tj_refresh_token();
+            flash($r['ok'] ? '百度统计 access_token 已刷新' : ('刷新失败：' . $r['msg']), $r['ok'] ? 'ok' : 'err');
+            redirect('/admin/settings#tj');
+        }
+
         // 安装模板（zip 上传）
         if ($act === 'tpl_install') {
             $uf = $_FILES['tpl_zip'] ?? null;
@@ -2235,7 +2265,7 @@ elseif ($path === '/admin/settings') {
                 : '更新失败：' . $r['msg'], $r['ok'] ? 'ok' : 'err');
             redirect('/admin/settings');
         }
-        foreach (['site_name','site_url','contact','epay_url','epay_pid','epay_key','geetest_id','geetest_key','turnstile_site','turnstile_secret','baidu_tj_code',
+        foreach (['site_name','site_url','contact','epay_url','epay_pid','epay_key','geetest_id','geetest_key','turnstile_site','turnstile_secret','baidu_tj_code','baidu_tj_api_key','baidu_tj_secret_key','baidu_tj_siteid',
                   'smtp_host','smtp_port','smtp_user','smtp_from','smtp_from_name','smtp_secure'] as $k) {
             if (array_key_exists($k, $_POST)) set_setting($k, trim((string)$_POST[$k]));
         }
@@ -2601,17 +2631,38 @@ $gtOn = geetest_enabled();
         echo '<p class="muted small" style="margin-top:8px">Cloudflare 后台 → Turnstile → 添加站点（域名填 hidc.hidcc.bid）获取；极验与 Turnstile 只能启用一种。</p>';
         echo '</div></details>';
 
-        echo '<details class="fold sub"><summary>网站统计（百度统计） ' . ($tjOn ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
+        echo '<details class="fold sub" id="tj"><summary>网站统计（百度统计） ' . ($tjOn ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
         echo '<input type="hidden" name="baidu_form" value="1">';
         echo '<label class="row"><input type="checkbox" name="baidu_tj_on" value="1"' . (setting('baidu_tj_on') === '1' ? ' checked' : '') . '> 前台页面加载百度统计代码（后台页面不加载）</label>';
         echo '<label>统计代码<textarea name="baidu_tj_code" rows="9" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px" placeholder="把百度统计后台「代码获取」里的整段 &lt;script&gt; 代码粘贴进来">' . e(cfg('baidu_tj_code')) . '</textarea></label>';
         echo '<p class="muted small" style="margin-top:8px">百度统计后台 → 管理 → 代码管理 → 代码获取，整段复制粘贴即可，系统会自动识别里面的 hm.js ID；只填 32 位 ID 也能用。</p>';
-
+        echo '<hr style="border:0;border-top:1px solid var(--line-soft);margin:16px 0">';
+        echo '<p class="muted small" style="margin:0 0 8px"><b>数据导出 API（概览页「网站流量」接入百度统计数据）</b><br>百度统计后台 → 管理 → 数据导出服务 → 开通后获得 API Key 与 Secret Key，填在下面；保存后再点「去百度授权」登录一次即可。</p>';
+        echo '<label>API Key（API 密钥）<input type="text" name="baidu_tj_api_key" value="' . e(cfg('baidu_tj_api_key')) . '" placeholder="百度统计数据导出服务的 API Key" autocomplete="off" spellcheck="false"></label>';
+        echo '<label>Secret Key（密钥）<input type="text" name="baidu_tj_secret_key" value="' . e(cfg('baidu_tj_secret_key')) . '" placeholder="百度统计数据导出服务的 Secret Key" autocomplete="off" spellcheck="false"></label>';
+        echo '<label>站点 ID（可留空，自动按域名匹配）<input type="text" name="baidu_tj_siteid" value="' . e(cfg('baidu_tj_siteid')) . '" placeholder="例如 12345678" autocomplete="off"></label>';
+        if (tj_authorized()) {
+            $tjExp = (int)cfg('baidu_tj_token_exp');
+            echo '<p class="muted small" style="margin-top:8px">授权状态：<span class="pill ok">已授权</span>'
+                . ($tjExp > 0 ? ' · access_token 到期 ' . e(date('Y-m-d H:i', $tjExp)) . '（过期自动用 refresh_token 续期）' : '') . '</p>';
+        } else {
+            echo '<p class="muted small" style="margin-top:8px">授权状态：<span class="pill warn">未授权</span>。先保存上面的 API Key / Secret Key，然后点下方授权链接登录百度。</p>';
+        }
+        if (tj_configured()) {
+            echo '<p style="margin-top:10px"><a class="btn sm ghost" href="' . e(tj_authorize_url()) . '" target="_blank" rel="noopener">① 去百度授权</a></p>';
+            echo '<p class="muted small" style="margin:2px 0 0;line-height:1.6">新窗口打开 → 登录百度账号 → 同意授权 → 把页面上的 code 复制下来，贴到下面输入框。</p>';
+            echo '<label>② 授权码（code）<input type="text" name="tj_code" autocomplete="off" spellcheck="false" placeholder="百度授权后页面上显示的 code=..."></label>';
+            echo '<p style="margin-top:8px"><button type="button" class="btn sm" id="tjAuthBtn">③ 提交授权码</button></p>';
+            echo '<script>(function(){var b=document.getElementById("tjAuthBtn");if(!b)return;b.addEventListener("click",function(){var el=document.getElementsByName("tj_code")[0];var c=el?String(el.value||"").trim():"";if(!c){alert("请先粘贴百度返回的授权码");return;}var f=document.createElement("form");f.method="post";f.action="/admin/settings";function add(n,v){var i=document.createElement("input");i.type="hidden";i.name=n;i.value=v;f.appendChild(i);}add("act","tj_auth");add("tj_code",c);var cs=document.getElementsByName("_csrf")[0];add("_csrf",cs?cs.value:"");document.body.appendChild(f);f.submit();});})();</script>';
+        } else {
+            echo '<p class="muted small" style="margin-top:8px">保存 API Key / Secret Key 后，这里会出现「去百度授权」的入口。</p>';
+        }
         echo '</div></details>';
         seo_fields();
         echo '</div></details>';
 
         echo '<button class="btn wide" style="margin-top:16px">保存设置</button></form>';
+        echo '<script>(function(){function openHash(){var h=decodeURIComponent(location.hash||"");if(!h||h.length<2)return;var el=document.getElementById(h.slice(1));if(!el)return;var p=el;while(p){if(p.tagName==="DETAILS")p.open=true;p=p.parentElement;}function go(){var y=el.getBoundingClientRect().top+window.scrollY-130;if(y<0)y=0;var de=document.documentElement,prev=de.style.scrollBehavior;de.style.scrollBehavior="auto";window.scrollTo(0,y);setTimeout(function(){if(Math.abs(window.scrollY-y)>6)window.scrollTo(0,y);de.style.scrollBehavior=prev;},220);}setTimeout(go,90);setTimeout(go,360);}openHash();window.addEventListener("hashchange",openHash);})();</script>';
         echo '<script>(function(){var a=document.querySelector(\'input[name="geetest_on"]\'),b=document.querySelector(\'input[name="turnstile_on"]\');if(!a||!b)return;function one(src,dst){src.addEventListener("change",function(){if(src.checked)dst.checked=false;});}one(a,b);one(b,a);})();</script>';
 
         echo '<script>(function(){'
