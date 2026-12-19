@@ -241,7 +241,7 @@ function seen_text(string $ts, ?bool $online = null): string {
     $ts = trim($ts);
     if ($online === true) return '在线';
     $t = $ts !== '' ? (int)strtotime($ts) : 0;
-    if ($online === null && $t > 0 && time() - $t < 60) return '在线';
+    if ($online === null && $t > 0 && time() - $t < 300) return '在线';
     return ago_text($ts);
 }
 

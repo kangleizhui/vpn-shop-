@@ -1385,13 +1385,13 @@ elseif ($path === '/admin') {
     }
     $usageRate  = $totalQuota > 0 ? $totalUsed / $totalQuota * 100 : 0;
 
-    // 在线（1 分钟内活动过）：直接读面板实时值，按邮箱去重
+    // 在线（5 分钟内活动过，口径同 Hiddify 面板 ONLINE_WINDOW）：直接读面板实时值，按邮箱去重
     $online = 0;
     try {
         $liveMap  = panel_live_map();
         $seenMail = [];
         if ($liveMap) {
-            $cutTs = $nowTs - 60;
+            $cutTs = $nowTs - 300;
             foreach (db()->query("SELECT s.email AS email, a.uuid AS uuid FROM sub_accounts a JOIN subs s ON s.id=a.sub_id") as $r) {
                 $v = (string)($liveMap[strtolower((string)$r['uuid'])] ?? '');
                 if ($v !== '' && (int)strtotime($v) >= $cutTs) $seenMail[strtolower(trim((string)$r['email']))] = 1;
@@ -1783,7 +1783,7 @@ elseif ($path === '/admin/users/live') {
         $k = strtolower(trim((string)$r['email']));
         if ($k !== '') $map[$k][] = strtolower((string)$r['uuid']);
     }
-    $cut = time() - 60;
+    $cut = time() - 300;
     $out = [];
     foreach ($map as $email => $uuids) {
         $best = ''; $bestTs = 0;
@@ -1865,7 +1865,7 @@ elseif ($path === '/admin/users') {
 
     // 打开页面直接读面板实时在线（先算，筛选「在线」要用）
     try { $liveMap = panel_live_map(); } catch (Throwable $e) { $liveMap = []; }
-    $onlineSinceTs = time() - 60;
+    $onlineSinceTs = time() - 300;
     foreach ($users as &$u) {
         if ($liveMap) {
             foreach (($u['uuids'] ?? []) as $uu) {
