@@ -14,11 +14,15 @@ require __DIR__ . '/../app/geetest.php';
 require __DIR__ . '/../app/turnstile.php';
 require __DIR__ . '/../app/stats.php';
 require __DIR__ . '/../app/tongji.php';
+require_once __DIR__ . '/../app/promo.php';
 
 if (!is_installed()) { header('Location: /install.php'); exit; }
 
 $path = rtrim(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/', '/');
 if ($path === '') $path = '/';
+
+// 推广链接点击统计（?ref=CODE）
+if (!preg_match('#^/(admin|api|assets|uploads|downloads)(/|$)#', $path)) aff_maybe_track($path);
 
 /* ================= 视图 ================= */
 
@@ -191,7 +195,7 @@ function nav(array $opt = []): void {
     echo '<a class="brand" href="/" aria-label="' . e($site) . '">' . $mark . '<span>' . e($site) . '</span><i>®</i></a>';
     echo '<nav class="navpill" aria-label="主导航">';
     if ($adminPage) {
-        echo '<a href="/">前台</a><a href="/admin"' . $on('/admin') . '>概览</a><a href="/admin/orders"' . $on('/admin/orders') . '>订单</a><a href="/admin/users"' . $on('/admin/users') . '>用户</a><a href="/admin/settings"' . $on('/admin/settings') . '>设置</a>';
+        echo '<a href="/">前台</a><a href="/admin"' . $on('/admin') . '>概览</a><a href="/admin/orders"' . $on('/admin/orders') . '>订单</a><a href="/admin/users"' . $on('/admin/users') . '>用户</a><a href="/admin/promo"' . $on('/admin/promo') . '>推广</a><a href="/admin/settings"' . $on('/admin/settings') . '>设置</a>';
     } else {
         echo '<a href="/#plans">套餐</a><a href="/query"' . $on('/query') . '>我的订阅</a><a href="/tutorial"' . $on('/tutorial') . '>使用教程</a>';
     }
@@ -207,12 +211,12 @@ function nav(array $opt = []): void {
     echo '<div class="mask" id="menumask"></div><aside class="drawer" id="drawer">';
     echo '<div class="drawerhd">' . ($adminPage ? 'MANAGE' : 'MENU') . '</div>';
     if ($adminPage) {
-        foreach ([['概览','/admin'],['订单','/admin/orders'],['用户','/admin/users'],['服务器','/admin/servers'],['套餐','/admin/plans'],['设置','/admin/settings']] as $it) {
+        foreach ([['概览','/admin'],['订单','/admin/orders'],['用户','/admin/users'],['推广','/admin/promo'],['服务器','/admin/servers'],['套餐','/admin/plans'],['设置','/admin/settings']] as $it) {
             echo '<a href="' . e($it[1]) . '">' . e($it[0]) . '</a>';
         }
         echo '<div class="drawerhr"></div><a href="/">返回前台</a><a href="/admin/logout">退出登录</a>';
     } else {
-        echo '<a href="/">首页</a><a href="/#plans">套餐</a><a href="/query">我的订阅</a><a href="/tutorial">使用教程</a>';
+        echo '<a href="/">首页</a><a href="/#plans">套餐</a><a href="/query">我的订阅</a><a href="/tutorial">使用教程</a>' . (aff_enabled() ? '<a href="/promo">推广返佣</a>' : '');
         $links = nav_links();
         if ($links) {
             $fixedPath = ['/' => 1, '/query' => 1, '/tutorial' => 1];
@@ -549,6 +553,7 @@ elseif ($path === '/order' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                               VALUES (?,?,?,?,?,?,?,?,'pending',?,0,'加量包','topup',?)");
         $ins->execute([$no, (int)$plan['id'], (string)$plan['name'], 0, (float)$plan['traffic_gb'], (float)$plan['price'],
                        $email, $contact, now(), $target]);
+        aff_bind_order($no, $email);
         redirect('/pay/' . $no);
     }
 
@@ -568,6 +573,7 @@ elseif ($path === '/order' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $orderDays = (int)$plan['days'] > 0 ? (int)$plan['days'] : NO_EXPIRE_DAYS;
     $ins->execute([$no, $plan['id'], $plan['name'], $orderDays, $plan['traffic_gb'], $plan['price'],
                    $email, $contact, now(), $serverId, $region]);
+    aff_bind_order($no, $email);
     redirect('/pay/' . $no);
 }
 
@@ -759,6 +765,31 @@ elseif ($path === '/notify/wechat') {
     if ($paidFen + 1 < (int)round((float)$o['amount'] * 100)) wechat_ack(false, '金额不符');
     mark_paid($no, (string)($d['transaction_id'] ?? ''), (string)($d['_channel'] ?? 'wechat'));
     wechat_ack(true);
+}
+
+elseif ($path === '/notify-aff') {
+    header('Content-Type: text/plain; charset=utf-8');
+    $p = array_merge($_GET, $_POST);
+    if (!epay_enabled() || !epay_verify($p)) { http_response_code(400); exit('sign error'); }
+    $up = aff_upgrade_by_no((string)($p['out_trade_no'] ?? ''));
+    if (!$up) exit('no order');
+    if (in_array((string)($p['trade_status'] ?? ''), ['TRADE_SUCCESS', 'SUCCESS'], true)) {
+        if ((float)($p['money'] ?? 0) + 0.001 < (float)$up['price']) { slog('warn', 'aff upgrade amount mismatch ' . $up['upgrade_no']); exit('amount'); }
+        aff_upgrade_paid($up['upgrade_no']);
+    }
+    echo 'success';
+    exit;
+}
+
+elseif ($path === '/return-aff') {
+    $no = (string)($_GET['out_trade_no'] ?? '');
+    $paidOk = false;
+    if ($no !== '' && epay_enabled() && epay_verify($_GET)
+        && in_array((string)($_GET['trade_status'] ?? ''), ['TRADE_SUCCESS', 'SUCCESS'], true)) {
+        $paidOk = aff_upgrade_paid($no);
+    }
+    flash($paidOk ? '支付成功，提成比例已升级' : '支付结果确认中，请稍后刷新查看提成比例', $paidOk ? 'ok' : 'err');
+    redirect('/promo');
 }
 
 elseif ($path === '/notify') {
@@ -1079,6 +1110,166 @@ elseif (preg_match('#^/order/([A-Za-z0-9]+)$#', $path, $m)) {
         } elseif ($o['status'] === 'failed') {
             echo '<div class="alert err">' . e($o['note']) . '</div><p class="muted">请联系客服，订单号：' . e($o['order_no']) . '</p>';
         }
+        echo '</div>';
+    });
+}
+
+elseif ($path === '/promo') {
+    aff_ready();
+    if (!aff_enabled()) { page('推广返佣', function () { echo '<div class="panel narrow"><h2>推广返佣</h2><p class="muted">推广返佣功能暂未开放。</p></div>'; }); }
+    if (isset($_GET['logout'])) { unset($_SESSION['aff_email']); redirect('/promo'); }
+    $email = strtolower(trim((string)($_SESSION['aff_email'] ?? '')));
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        csrf_check();
+        $act = (string)($_POST['act'] ?? '');
+        if ($act === 'enter') {
+            if (!is_admin() && !rate_hit('aff:' . login_ip(), 20, 10)) { flash('操作太频繁，请稍后再试', 'err'); redirect('/promo'); }
+            $e = strtolower(trim((string)($_POST['email'] ?? '')));
+            if (!filter_var($e, FILTER_VALIDATE_EMAIL)) { flash('邮箱格式不正确', 'err'); redirect('/promo'); }
+            $row = aff_create($e);
+            if (!$row) { flash('生成失败，请稍后重试', 'err'); redirect('/promo'); }
+            $_SESSION['aff_email'] = $e;
+            redirect('/promo');
+        }
+        if ($email === '') { flash('请先输入邮箱', 'err'); redirect('/promo'); }
+        $me = aff_row_by_email($email);
+        if (!$me) { unset($_SESSION['aff_email']); redirect('/promo'); }
+        if ($act === 'profile') {
+            $acc = mb_substr(trim((string)($_POST['alipay_account'] ?? '')), 0, 120);
+            $nm  = mb_substr(trim((string)($_POST['alipay_name'] ?? '')), 0, 60);
+            db()->prepare("UPDATE affiliates SET alipay_account=?, alipay_name=? WHERE id=?")->execute([$acc, $nm, (int)$me['id']]);
+            if (!empty($_FILES['qr']) && (($_FILES['qr']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE)) {
+                $qr = aff_save_qr($_FILES['qr'], (int)$me['id']);
+                if ($qr !== '') db()->prepare("UPDATE affiliates SET qr_file=? WHERE id=?")->execute([$qr, (int)$me['id']]);
+                else { flash('二维码图片上传失败（仅支持 jpg/png/gif/webp，最大 4MB）', 'err'); redirect('/promo#payout'); }
+            }
+            flash('收款信息已保存', 'ok');
+            redirect('/promo#payout');
+        }
+        if ($act === 'withdraw') {
+            $amt = round((float)($_POST['amount'] ?? 0), 2);
+            $st = aff_stats((int)$me['id']);
+            $minWd = max(0.0, (float)setting('aff_min_withdraw', '1'));
+            if (trim((string)$me['alipay_account']) === '') { flash('请先填写并保存支付宝收款账号', 'err'); redirect('/promo#payout'); }
+            if ($amt <= 0) { flash('请输入正确的提现金额', 'err'); redirect('/promo#payout'); }
+            if ($minWd > 0 && $amt < $minWd) { flash('单次提现最低 ¥' . money($minWd), 'err'); redirect('/promo#payout'); }
+            if ($amt > $st['balance'] + 0.001) { flash('可提现余额不足（当前 ¥' . money($st['balance']) . '）', 'err'); redirect('/promo#payout'); }
+            db()->prepare("INSERT INTO aff_withdraws (aff_id,email,amount,alipay_account,alipay_name,qr_file,status,created_at) VALUES (?,?,?,?,?,?,'pending',?)")
+                ->execute([(int)$me['id'], $me['email'], $amt, (string)$me['alipay_account'], (string)$me['alipay_name'], (string)$me['qr_file'], now()]);
+            flash('提现申请已提交，等待管理员打款', 'ok');
+            redirect('/promo#payout');
+        }
+        if ($act === 'upgrade') {
+            $price = (float)($_POST['price'] ?? 0);
+            $rate  = (float)($_POST['rate'] ?? 0);
+            $pkg = null;
+            foreach (aff_packages() as $p) {
+                if (abs($p['price'] - $price) < 0.001 && abs($p['rate'] - $rate) < 0.001) { $pkg = $p; break; }
+            }
+            if (!$pkg) { flash('该升级套餐不存在', 'err'); redirect('/promo'); }
+            if ((float)$me['rate'] >= $pkg['rate'] - 0.001) { flash('你当前的提成比例已不低于该套餐', 'err'); redirect('/promo'); }
+            if (!epay_enabled()) { flash('在线支付暂未配置，请联系管理员', 'err'); redirect('/promo'); }
+            $up = aff_new_upgrade((int)$me['id'], (float)$pkg['price'], (float)$pkg['rate']);
+            if (!$up) { flash('创建升级订单失败，请重试', 'err'); redirect('/promo'); }
+            redirect(aff_epay_url($up));
+        }
+        redirect('/promo');
+    }
+
+    $aff = $email !== '' ? aff_row_by_email($email) : null;
+
+    page('推广返佣', function () use ($aff) {
+        $pct = function (float $v): string { return rtrim(rtrim(money($v), '0'), '.'); };
+        if (!$aff) {
+            echo '<div class="panel narrow"><h2>推广返佣</h2>';
+            echo '<p class="muted">把推广链接分享给朋友，每成交一单都能拿提成，佣金可提现到支付宝。输入邮箱即可生成或查询专属推广链接。</p>';
+            echo '<form method="post" action="/promo">' . csrf_field() . '<input type="hidden" name="act" value="enter">';
+            echo '<label>你的邮箱<input type="email" name="email" required placeholder="you@example.com"></label>';
+            echo '<button class="btn wide" type="submit">生成或查询推广链接</button></form>';
+            echo '<p class="muted small" style="margin-top:14px">默认每单成交提成 ' . e($pct(aff_default_rate())) . '%，可付费升级到更高比例。</p></div>';
+            return;
+        }
+        $st = aff_stats((int)$aff['id']);
+        $link = rtrim(site_url(), '/') . '/?ref=' . $aff['code'];
+
+        echo '<div class="panel">';
+        echo '<div class="paneltop"><h2 style="margin:0">推广中心</h2><a class="btn ghost sm" href="/promo?logout=1">退出</a></div>';
+        echo '<p class="muted small" style="margin-top:0">账号：' . e($aff['email']) . ' · 当前提成 <b style="color:#fff">' . e($pct((float)$aff['rate'])) . '%</b></p>';
+        echo '<label>我的推广链接</label>';
+        echo '<div class="copybox"><input id="afflink" readonly value="' . e($link) . '"><button class="btn sm" type="button" onclick="affCopy(this)">复制</button></div>';
+        echo '<p class="muted small">把链接发给朋友，对方通过链接访问并在站内下单付款后，系统自动把该笔订单的 ' . e($pct((float)$aff['rate'])) . '% 记入你的佣金。</p>';
+
+        echo '<style>.affmini{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:14px 0 6px}.affmini>div{background:rgba(255,255,255,.03);border:1px solid var(--line-soft);border-radius:10px;padding:8px 4px;text-align:center;min-width:0}.affmini span{display:block;font-size:10.5px;color:#8e8e8e;margin-bottom:3px;white-space:nowrap}.affmini b{display:block;font-size:14px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.affmini em{display:block;font-style:normal;font-size:9.5px;color:#7c7c7c;margin-top:2px;white-space:nowrap}</style>';
+        echo '<div class="affmini">';
+        echo '<div><span>点击量</span><b>' . (int)$st['clicks'] . '</b><em>今日 ' . (int)$st['clicks_today'] . '</em></div>';
+        echo '<div><span>成交订单</span><b>' . (int)$st['orders'] . ' 笔</b></div>';
+        echo '<div><span>累计提成</span><b>¥' . e(money($st['commission'])) . '</b></div>';
+        echo '<div><span>可提现</span><b>¥' . e(money($st['balance'])) . '</b></div>';
+        echo '</div>';
+
+        $pkgs = aff_packages();
+        if ($pkgs) {
+            echo '<h3>升级提成</h3><p class="muted small" style="margin-top:0">一次付费，永久生效。</p><div class="grid3">';
+            foreach ($pkgs as $p) {
+                $has = (float)$aff['rate'] >= $p['rate'] - 0.001;
+                echo '<div class="orderitem" style="padding:14px 16px;display:block;width:auto">';
+                echo '<b style="font-size:18px;font-weight:400;display:block;margin-bottom:4px">' . e($pct($p['rate'])) . '% 提成</b>';
+                echo '<div class="muted small" style="margin-bottom:10px">¥' . e(money($p['price'])) . ' 一次性买断</div>';
+                if ($has) {
+                    echo '<span class="pill ok">已拥有</span>';
+                } else {
+                    echo '<form method="post" action="/promo">' . csrf_field()
+                       . '<input type="hidden" name="act" value="upgrade">'
+                       . '<input type="hidden" name="price" value="' . e(money($p['price'])) . '">'
+                       . '<input type="hidden" name="rate" value="' . e((string)$p['rate']) . '">'
+                       . '<button class="btn sm wide" type="submit">¥' . e(money($p['price'])) . ' 升级</button></form>';
+                }
+                echo '</div>';
+            }
+            echo '</div>';
+        }
+
+        echo '<h3 id="payout">收款与提现</h3>';
+        echo '<form method="post" action="/promo" enctype="multipart/form-data">' . csrf_field() . '<input type="hidden" name="act" value="profile">';
+        echo '<div class="row2"><label>支付宝账号<input type="text" name="alipay_account" value="' . e((string)$aff['alipay_account']) . '" placeholder="手机号 / 邮箱"></label>';
+        echo '<label>收款人姓名<input type="text" name="alipay_name" value="' . e((string)$aff['alipay_name']) . '"></label></div>';
+        echo '<label>支付宝收款二维码（选填，jpg/png 不超过 4MB）<input type="file" name="qr" accept="image/*"></label>';
+        if (!empty($aff['qr_file'])) {
+            echo '<div class="muted small" style="margin:0 0 10px">当前二维码：<a href="/' . e((string)$aff['qr_file']) . '" target="_blank" rel="noopener">查看</a></div>';
+        }
+        echo '<button class="btn sm" type="submit">保存收款信息</button></form>';
+
+        $minWd = max(0.0, (float)setting('aff_min_withdraw', '1'));
+        echo '<p class="muted small" style="margin:10px 0 0">最低提现金额 ¥' . e(money(max(0.01, $minWd))) . '</p>';
+        if ($st['balance'] + 0.001 >= $minWd && $st['balance'] > 0) {
+            echo '<form method="post" action="/promo" style="margin-top:14px">' . csrf_field() . '<input type="hidden" name="act" value="withdraw">';
+            echo '<div class="row2"><label>提现金额（元）<input type="number" name="amount" step="0.01" min="' . e(money($minWd)) . '" max="' . e(money($st['balance'])) . '" value="' . e(money($st['balance'])) . '"></label>';
+            echo '<label style="display:flex;align-items:flex-end"><button class="btn" type="submit" style="width:100%">申请提现 ¥' . e(money($st['balance'])) . '</button></label></div></form>';
+        } else {
+            echo '<p class="muted small" style="margin:14px 0 0">可提现余额不足 ¥' . e(money($minWd)) . '，暂不能申请提现。</p>';
+        }
+
+        $wds = db()->query("SELECT * FROM aff_withdraws WHERE aff_id=" . (int)$aff['id'] . " ORDER BY id DESC LIMIT 20")->fetchAll();
+        if ($wds) {
+            echo '<h3>提现记录</h3>';
+            foreach ($wds as $w) {
+                $ws = (string)$w['status'];
+                $wcl = $ws === 'paid' ? 'ok' : ($ws === 'rejected' ? 'bad' : 'warn');
+                echo '<div class="orderitem"><div><b>¥' . e(money((float)$w['amount'])) . '</b> <span class="pill ' . $wcl . '">' . e(aff_withdraw_status_text($ws)) . '</span>';
+                echo '<div class="muted small"><span class="nw">' . e((string)$w['created_at']) . '</span></div></div></div>';
+            }
+        }
+        $ords = db()->query("SELECT * FROM aff_orders WHERE aff_id=" . (int)$aff['id'] . " ORDER BY id DESC LIMIT 30")->fetchAll();
+        if ($ords) {
+            echo '<h3>成交明细</h3>';
+            foreach ($ords as $o) {
+                echo '<div class="orderitem"><div><b>' . e((string)$o['order_no']) . '</b>';
+                echo '<div class="muted small"><span class="nw">' . e((string)$o['created_at']) . '</span> · 订单金额 ¥' . e(money((float)$o['amount'])) . ' · 提成 ' . e($pct((float)$o['rate'])) . '%</div></div>';
+                echo '<div><b style="color:#fff">+¥' . e(money((float)$o['commission'])) . '</b></div></div>';
+            }
+        }
+        echo '<script>function affCopy(b){var i=document.getElementById("afflink");i.select();i.setSelectionRange(0,9999);try{navigator.clipboard.writeText(i.value);}catch(e){document.execCommand("copy");}b.innerText="已复制";setTimeout(function(){b.innerText="复制";},1500);}</script>';
         echo '</div>';
     });
 }
@@ -2751,6 +2942,178 @@ $gtOn = geetest_enabled();
     });
 }
 
+elseif ($path === '/admin/promo') {
+    require_admin();
+    aff_ready();
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        csrf_check();
+        $act = (string)($_POST['act'] ?? '');
+        if ($act === 'settings') {
+            set_setting('aff_on', isset($_POST['aff_on']) ? '1' : '0');
+            $dr = max(0, min(100, (float)($_POST['aff_default_rate'] ?? 10)));
+            set_setting('aff_default_rate', (string)$dr);
+            $mw = max(0, (float)($_POST['aff_min_withdraw'] ?? 1));
+            set_setting('aff_min_withdraw', (string)$mw);
+            set_setting('aff_packages', trim((string)($_POST['aff_packages'] ?? '')));
+            flash('推广设置已保存', 'ok');
+            redirect('/admin/promo');
+        }
+        if ($act === 'rate') {
+            $id = (int)($_POST['id'] ?? 0);
+            $r = max(0, min(100, (float)($_POST['rate'] ?? 0)));
+            db()->prepare("UPDATE affiliates SET rate=? WHERE id=?")->execute([$r, $id]);
+            flash('已修改提成比例为 ' . $r . '%', 'ok');
+            redirect('/admin/promo' . (!empty($_POST['back']) ? '?aff=' . $id : ''));
+        }
+        if ($act === 'wd_paid' || $act === 'wd_reject') {
+            $id = (int)($_POST['id'] ?? 0);
+            $st = $act === 'wd_paid' ? 'paid' : 'rejected';
+            db()->prepare("UPDATE aff_withdraws SET status=?, done_at=?, note=? WHERE id=? AND status='pending'")
+                ->execute([$st, now(), trim((string)($_POST['note'] ?? '')), $id]);
+            flash($act === 'wd_paid' ? '已标记打款' : '已拒绝该提现申请（金额退回余额）', 'ok');
+            redirect('/admin/promo');
+        }
+        redirect('/admin/promo');
+    }
+
+    $affId = (int)($_GET['aff'] ?? 0);
+    if ($affId > 0) {
+        $a = aff_row_by_id($affId);
+        if (!$a) { flash('推广员不存在', 'err'); redirect('/admin/promo'); }
+        $st = aff_stats($affId);
+        $clicks = db()->query("SELECT * FROM aff_clicks WHERE aff_id=$affId ORDER BY id DESC LIMIT 100")->fetchAll();
+        $ords = db()->query("SELECT * FROM aff_orders WHERE aff_id=$affId ORDER BY id DESC LIMIT 100")->fetchAll();
+        $ups = db()->query("SELECT * FROM aff_upgrades WHERE aff_id=$affId ORDER BY id DESC LIMIT 30")->fetchAll();
+        $wds = db()->query("SELECT * FROM aff_withdraws WHERE aff_id=$affId ORDER BY id DESC LIMIT 50")->fetchAll();
+        page('推广详情', function () use ($a, $st, $clicks, $ords, $ups, $wds) {
+            echo '<div class="actions" style="justify-content:space-between;align-items:center"><h2 style="margin:0">推广员：' . e($a['email']) . '</h2><a class="btn ghost" href="/admin/promo">返回推广列表</a></div>';
+            echo '<div class="panel">';
+            echo '<p class="muted small" style="margin-top:0">推广码 <b class="mono">' . e($a['code']) . '</b> · 注册时间 ' . e($a['created_at']) . ' · 推广链接 <span class="mono">' . e(rtrim(site_url(), '/') . '/?ref=' . $a['code']) . '</span></p>';
+            echo '<div class="actions" style="gap:10px;flex-wrap:wrap">';
+            foreach ([['点击量', (string)$st['clicks'] . '（今日 ' . (int)$st['clicks_today'] . '）'], ['成交订单', (int)$st['orders'] . ' 笔'],
+                      ['成交总额', '¥' . money($st['amount'])], ['累计提成', '¥' . money($st['commission'])],
+                      ['已打款', '¥' . money($st['paid_out'])], ['待处理提现', '¥' . money($st['pending_out'])], ['可提现余额', '¥' . money($st['balance'])]] as $c) {
+                echo '<div class="orderitem" style="padding:10px 14px"><div class="muted small">' . $c[0] . '</div><b style="font-size:18px;font-weight:400">' . $c[1] . '</b></div>';
+            }
+            echo '</div>';
+            echo '<form method="post" action="/admin/promo" style="margin-top:14px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">' . csrf_field()
+               . '<input type="hidden" name="act" value="rate"><input type="hidden" name="id" value="' . (int)$a['id'] . '"><input type="hidden" name="back" value="1">'
+               . '<label style="margin:0">当前提成比例 %<input type="number" name="rate" step="0.1" min="0" max="100" value="' . e((string)$a['rate']) . '" style="width:110px"></label>'
+               . '<button class="btn sm" type="submit">修改提成</button></form>';
+            echo '</div>';
+
+            echo '<div class="panel"><h3 style="margin-top:0">提现申请</h3>';
+            if (!$wds) echo '<p class="muted">暂无提现记录。</p>';
+            foreach ($wds as $w) {
+                $ws = (string)$w['status'];
+                $wcl = $ws === 'paid' ? 'ok' : ($ws === 'rejected' ? 'bad' : 'warn');
+                echo '<div class="orderitem" style="display:block"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">';
+                echo '<div><b>¥' . e(money((float)$w['amount'])) . '</b> <span class="pill ' . $wcl . '">' . e(aff_withdraw_status_text($ws)) . '</span>';
+                echo '<div class="muted small">' . e($w['created_at']) . ' · 支付宝 ' . e((string)$w['alipay_account']) . ' ' . e((string)$w['alipay_name']) . '</div>';
+                if (!empty($w['qr_file'])) echo '<div class="small"><a href="/' . e((string)$w['qr_file']) . '" target="_blank" rel="noopener">查看收款码</a></div>';
+                echo '</div><div class="actions" style="align-items:center">';
+                if ($ws === 'pending') {
+                    echo '<form method="post" action="/admin/promo" class="inline">' . csrf_field() . '<input type="hidden" name="act" value="wd_paid"><input type="hidden" name="id" value="' . (int)$w['id'] . '"><button class="btn xs">标记已打款</button></form>';
+                    echo '<form method="post" action="/admin/promo" class="inline" data-confirm="拒绝这笔提现？金额会退回推广员余额。">' . csrf_field() . '<input type="hidden" name="act" value="wd_reject"><input type="hidden" name="id" value="' . (int)$w['id'] . '"><button class="btn xs danger">拒绝</button></form>';
+                }
+                echo '</div></div></div>';
+            }
+            echo '</div>';
+
+            echo '<div class="panel"><h3 style="margin-top:0">成交订单</h3>';
+            if (!$ords) echo '<p class="muted">暂无成交订单。</p>';
+            elseif ($ords) {
+                echo '<table><tr><th>订单号</th><th>买家邮箱</th><th>金额</th><th>提成比例</th><th>佣金</th><th>时间</th></tr>';
+                foreach ($ords as $o) {
+                    echo '<tr><td class="mono">' . e((string)$o['order_no']) . '</td><td>' . e((string)$o['buyer_email']) . '</td><td>¥' . e(money((float)$o['amount'])) . '</td><td>' . e((string)$o['rate']) . '%</td><td>¥' . e(money((float)$o['commission'])) . '</td><td class="small">' . e((string)$o['created_at']) . '</td></tr>';
+                }
+                echo '</table>';
+            }
+            echo '</div>';
+
+            if ($ups) {
+                echo '<div class="panel"><h3 style="margin-top:0">升级记录</h3><table><tr><th>升级单号</th><th>金额</th><th>目标提成</th><th>状态</th><th>时间</th></tr>';
+                foreach ($ups as $u) {
+                    echo '<tr><td class="mono">' . e((string)$u['upgrade_no']) . '</td><td>¥' . e(money((float)$u['price'])) . '</td><td>' . e((string)$u['rate']) . '%</td><td>' . e(aff_upgrade_status_text((string)$u['status'])) . '</td><td class="small">' . e((string)$u['created_at']) . '</td></tr>';
+                }
+                echo '</table></div>';
+            }
+
+            echo '<div class="panel"><h3 style="margin-top:0">最近点击（' . count($clicks) . '）</h3>';
+            if (!$clicks) echo '<p class="muted">暂无点击记录。</p>';
+            else {
+                echo '<table><tr><th>时间</th><th>IP</th><th>落地页</th><th>来源</th></tr>';
+                foreach ($clicks as $c) {
+                    echo '<tr><td class="small">' . e(date('Y-m-d H:i:s', (int)$c['ts'])) . '</td><td class="mono small">' . e((string)$c['ip']) . '</td><td class="small">' . e((string)$c['path']) . '</td><td class="small">' . e(mb_substr((string)$c['referer'], 0, 60)) . '</td></tr>';
+                }
+                echo '</table>';
+            }
+            echo '</div>';
+        });
+        exit;
+    }
+
+    $rows = db()->query("SELECT * FROM affiliates ORDER BY id DESC LIMIT 500")->fetchAll();
+    $wds = db()->query("SELECT * FROM aff_withdraws WHERE status='pending' ORDER BY id DESC LIMIT 100")->fetchAll();
+    $clicksTotal = (int)db()->query("SELECT COUNT(*) FROM aff_clicks")->fetchColumn();
+    $commTotal = (float)db()->query("SELECT COALESCE(SUM(commission),0) FROM aff_orders")->fetchColumn();
+
+    page('推广返佣', function () use ($rows, $wds, $clicksTotal, $commTotal) {
+        $pct = function (float $v): string { return rtrim(rtrim(money($v), '0'), '.'); };
+        echo '<div class="actions" style="justify-content:space-between;align-items:center;flex-wrap:wrap"><h2 style="margin:0">推广返佣</h2>';
+        echo '<span class="muted small">推广员 ' . count($rows) . ' 人 · 总点击 ' . $clicksTotal . ' · 累计佣金 ¥' . money($commTotal) . '</span></div>';
+
+        echo '<details class="fold" id="affset"><summary>推广设置</summary><div class="foldbody">';
+        echo '<form method="post" action="/admin/promo">' . csrf_field() . '<input type="hidden" name="act" value="settings">';
+        echo '<label class="row"><input type="checkbox" name="aff_on" value="1"' . (aff_enabled() ? ' checked' : '') . '> 开启推广返佣功能（关闭后前台入口隐藏、不再计新佣金）</label>';
+        echo '<div class="row2"><label>默认提成百分比<input type="number" name="aff_default_rate" step="0.1" min="0" max="100" value="' . e($pct(aff_default_rate())) . '">  %</label>';
+        echo '<label>最低提现金额（元）<input type="number" name="aff_min_withdraw" step="0.01" min="0" value="' . e((string)(float)setting('aff_min_withdraw', '1')) . '"></label></div>';
+        echo '<label>付费升级套餐（每行一条：价格:提成%，例如 30:30 表示 ¥30 升级到 30%）<textarea name="aff_packages" rows="3" placeholder="30:30&#10;100:40">' . e((string)setting('aff_packages', "30:30")) . '</textarea></label>';
+        echo '<p class="muted small">升级是一次性付费、永久生效；修改只影响之后的新升级。</p>';
+        echo '<button class="btn" type="submit">保存推广设置</button></form></div>';
+
+        echo '<h3>提现申请（待处理 ' . count($wds) . '）</h3>';
+        if (!$wds) echo '<div class="panel"><p class="muted">暂无待处理的提现申请。</p></div>';
+        if ($wds) {
+            echo '<table><tr><th>ID</th><th>推广员</th><th>金额</th><th>支付宝账号</th><th>姓名</th><th>收款码</th><th>时间</th><th>操作</th></tr>';
+            foreach ($wds as $w) {
+                echo '<tr><td>' . (int)$w['id'] . '</td><td>' . e((string)$w['email']) . '</td><td>¥' . e(money((float)$w['amount'])) . '</td><td>' . e((string)$w['alipay_account']) . '</td><td>' . e((string)$w['alipay_name']) . '</td>';
+                echo '<td>' . (!empty($w['qr_file']) ? '<a href="/' . e((string)$w['qr_file']) . '" target="_blank" rel="noopener">查看</a>' : '<span class="muted">未上传</span>') . '</td>';
+                echo '<td class="small">' . e((string)$w['created_at']) . '</td><td>';
+                echo '<form method="post" action="/admin/promo" class="inline">' . csrf_field() . '<input type="hidden" name="act" value="wd_paid"><input type="hidden" name="id" value="' . (int)$w['id'] . '"><button class="btn xs">已打款</button></form> ';
+                echo '<form method="post" action="/admin/promo" class="inline" data-confirm="拒绝这笔提现？">' . csrf_field() . '<input type="hidden" name="act" value="wd_reject"><input type="hidden" name="id" value="' . (int)$w['id'] . '"><button class="btn xs danger">拒绝</button></form>';
+                echo '</td></tr>';
+            }
+            echo '</table>';
+        }
+
+        $allWds = db()->query("SELECT * FROM aff_withdraws ORDER BY id DESC LIMIT 50")->fetchAll();
+        if ($allWds) {
+            echo '<details class="fold"><summary>全部提现记录（最近 50 条）</summary><div class="foldbody"><table><tr><th>ID</th><th>推广员</th><th>金额</th><th>支付宝账号</th><th>状态</th><th>时间</th><th>处理时间</th></tr>';
+            foreach ($allWds as $w) {
+                $ws = (string)$w['status'];
+                $wcl = $ws === 'paid' ? 'ok' : ($ws === 'rejected' ? 'bad' : 'warn');
+                echo '<tr><td>' . (int)$w['id'] . '</td><td>' . e((string)$w['email']) . '</td><td>¥' . e(money((float)$w['amount'])) . '</td><td>' . e((string)$w['alipay_account']) . '</td><td><span class="pill ' . $wcl . '">' . e(aff_withdraw_status_text($ws)) . '</span></td><td class="small">' . e((string)$w['created_at']) . '</td><td class="small">' . e((string)$w['done_at']) . '</td></tr>';
+            }
+            echo '</table></div></details>';
+        }
+
+        echo '<h3>推广员列表</h3>';
+        if (!$rows) { echo '<div class="panel"><p class="muted">还没有推广员。用户在前台「推广返佣」输入邮箱后会自动出现在这里。</p></div>'; }
+        if ($rows) {
+            echo '<table><tr><th>邮箱</th><th>推广码</th><th>提成</th><th>点击</th><th>成交</th><th>累计提成</th><th>可提现</th><th>已打款</th><th>操作</th></tr>';
+            foreach ($rows as $a) {
+                $s = aff_stats((int)$a['id']);
+                echo '<tr><td>' . e((string)$a['email']) . '</td><td class="mono">' . e((string)$a['code']) . '</td><td>' . e($pct((float)$a['rate'])) . '%</td>';
+                echo '<td>' . (int)$s['clicks'] . '</td><td>' . (int)$s['orders'] . '</td><td>¥' . e(money($s['commission'])) . '</td><td>¥' . e(money($s['balance'])) . '</td><td>¥' . e(money($s['paid_out'])) . '</td>';
+                echo '<td><a class="btn xs ghost" href="/admin/promo?aff=' . (int)$a['id'] . '">详情</a></td></tr>';
+            }
+            echo '</table>';
+        }
+    });
+    exit;
+}
+
 elseif ($path === '/admin/plans') {
     require_admin();
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -2992,6 +3355,8 @@ elseif (preg_match('#^/admin/order/(\d+)$#', $path, $m)) {
         } elseif ($act === 'retry') {
             db()->prepare("UPDATE orders SET status='paid' WHERE id=?")->execute([$id]);
             provision_order($id);
+            $o2 = get_order_by_id($id);
+            if ($o2) aff_commission_for_order($o2);
         } elseif ($act === 'del') {
             db()->prepare("DELETE FROM order_accounts WHERE order_id=?")->execute([$id]);
             db()->prepare("DELETE FROM orders WHERE id=?")->execute([$id]);

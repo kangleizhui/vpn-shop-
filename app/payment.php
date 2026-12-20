@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/submerge.php';
 require_once __DIR__ . '/pool.php';
+require_once __DIR__ . '/promo.php';
 
 /* ================= 易支付 ================= */
 
@@ -246,6 +247,7 @@ function mark_paid(string $orderNo, string $tradeNo = '', string $method = ''): 
     if ($st->rowCount() === 0) return;
     $o = get_order($orderNo);
     if ($o) {
+        aff_commission_for_order($o);
         $r = provision_order((int)$o['id']);
         if ($wasExpired) {
             slog('warn', "失效订单 {$orderNo} 在过期后被支付，已" . (!empty($r['ok']) ? '正常开通' : '尝试开通失败：' . ($r['msg'] ?? ''))
