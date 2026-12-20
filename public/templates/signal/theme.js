@@ -731,3 +731,34 @@
     el.addEventListener('transitionend', function () { el.style.willChange = 'auto'; }, { once: true });
   });
 })();
+
+/* 12. hero-actions：高亮随指针/触摸转移（委托，兼容 pjax 注入内容） */
+(function () {
+  function pick(a) {
+    var h = a.closest('.hero-actions');
+    if (!h) return;
+    h.classList.add('ha-any');
+    h.querySelectorAll('a.btn').forEach(function (x) { x.classList.toggle('ha-hl', x === a); });
+  }
+  function clear(el) {
+    var h = el && el.closest ? el.closest('.hero-actions') : null;
+    if (!h) return;
+    h.classList.remove('ha-any');
+    h.querySelectorAll('a.btn').forEach(function (x) { x.classList.remove('ha-hl'); });
+  }
+  function target(e) {
+    var t = e.target;
+    return t && t.closest ? t.closest('.hero-actions a.btn') : null;
+  }
+  document.addEventListener('pointerover', function (e) { var a = target(e); if (a) pick(a); }, true);
+  document.addEventListener('pointerdown', function (e) { var a = target(e); if (a) pick(a); }, true);
+  document.addEventListener('touchstart', function (e) { var a = target(e); if (a) pick(a); }, { passive: true, capture: true });
+  document.addEventListener('pointerout', function (e) {
+    var h = e.target && e.target.closest ? e.target.closest('.hero-actions') : null;
+    if (!h) return;
+    var rt = e.relatedTarget;
+    if (rt && h.contains(rt)) return;
+    h.classList.remove('ha-any');
+    h.querySelectorAll('a.btn').forEach(function (x) { x.classList.remove('ha-hl'); });
+  }, true);
+})();
