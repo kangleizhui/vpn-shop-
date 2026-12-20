@@ -8,21 +8,23 @@ function geetest_enabled(): bool {
 }
 
 /** 购买页表单里的验证组件（放在邮箱输入框下面） */
-function geetest_field(): void {
+function geetest_field(string $key = '', bool $autoload = true): void {
     if (!geetest_enabled()) return;
     $id = trim(cfg('geetest_id'));
+    $sfx = $key === '' ? '' : ('_' . preg_replace('/[^A-Za-z0-9]/', '', $key));
+    $box = 'gtBox' . $sfx; $tip = 'gtTip' . $sfx;
     echo '<link rel="dns-prefetch" href="//static.geetest.com">'
        . '<link rel="preconnect" href="https://static.geetest.com" crossorigin>';
-    echo '<div class="gt-box" id="gtBox" style="margin:12px 0 4px;min-height:44px">'
-       . '<div class="gt-tip" id="gtTip" style="font-size:12px;opacity:.7">正在加载人机验证…</div></div>';
+    echo '<div class="gt-box" id="' . e($box) . '" style="margin:12px 0 4px;min-height:44px">'
+       . '<div class="gt-tip" id="' . e($tip) . '" style="font-size:12px;opacity:.7">正在加载人机验证…</div></div>';
     echo '<input type="hidden" name="lot_number" value="">'
        . '<input type="hidden" name="captcha_output" value="">'
        . '<input type="hidden" name="pass_token" value="">'
        . '<input type="hidden" name="gen_time" value="">';
     $js = <<<'JS'
 <script>(function(){
-var box=document.getElementById("gtBox");if(!box)return;
-var form=box.closest("form"),tip=document.getElementById("gtTip");
+var box=document.getElementById("__GT_BOX__");if(!box)return;
+var form=box.closest("form"),tip=document.getElementById("__GT_TIP__");
 var ready=false,ok=false,inited=false,tries=0,ID=__GT_ID__;
 function fill(o){["lot_number","captcha_output","pass_token","gen_time"].forEach(function(k){
   var el=form.querySelector('input[name="'+k+'"]');if(el)el.value=o[k]||"";});}
@@ -50,11 +52,11 @@ function initGT(){
   if(inited||ready)return;inited=true;
   try{
     initGeetest4({captchaId:ID,product:"float",language:"zho",nativeButton:{width:"100%",height:"44px"}},function(cap){
-      cap.appendTo("#gtBox");
+      cap.appendTo("#__GT_BOX__");
       cap.onReady(function(){ready=true;hideTip();});
       cap.onSuccess(function(){var r=cap.getValidate()||{};ok=true;fill(r);
         setTip("验证通过","#5fd18d");
-        var bt=form.querySelector('button[type="submit"]');if(bt)bt.textContent="验证通过，点击提交订单";});
+        var bt=form.querySelector('button[type="submit"]');if(bt)bt.textContent="验证通过";});
       cap.onError(function(){inited=false;actionTip("人机验证加载失败","重新加载",reloadGT);});
     });
   }catch(e){inited=false;actionTip("人机验证加载失败","重新加载",reloadGT);}
@@ -83,13 +85,15 @@ form.addEventListener("submit",function(e){
   var em=form.querySelector('input[name="email"]');
   if(em&&em.type==="email"&&!em.value.trim()){if(em.reportValidity)em.reportValidity();em.focus();return;}
   if(!ready){setTip("人机验证还在加载，请稍候");return;}
-  setTip("请先完成上方的人机验证再提交订单","#ff6b6b");
+  setTip("请先完成上方的人机验证再提交","#ff6b6b");
 });
 window.addEventListener("online",function(){if(!ready&&!inited){tries=0;setTip("正在加载人机验证…");load();}});
-load();
+if(__GT_AUTO__){load();}else{window["__verifyMount_"+__GT_KEY__]=function(){if(!inited&&!ready)load();};}
 })();</script>
 JS;
-    echo str_replace('__GT_ID__', json_encode($id), $js);
+    $js = str_replace(['__GT_ID__', '__GT_BOX__', '__GT_TIP__', '__GT_AUTO__', '__GT_KEY__'],
+        [json_encode($id), $box, $tip, $autoload ? 'true' : 'false', json_encode($key)], $js);
+    echo $js;
 }
 
 /** 服务端二次校验；极验接口异常时放行（官方建议，避免验证服务故障阻断下单） */

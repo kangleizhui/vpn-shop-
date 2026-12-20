@@ -533,10 +533,8 @@ elseif ($path === '/order' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $st->execute([$planId]);
     $plan = $st->fetch();
     if (!$plan) { flash('套餐不存在', 'err'); redirect('/'); }
-    if (turnstile_enabled() || geetest_enabled()) {
-        $gt = human_check();
-        if (empty($gt['ok'])) { flash((string)($gt['msg'] ?? '请先完成人机验证'), 'err'); redirect('/buy?plan=' . $planId); }
-    }
+    $gt = human_check('order');
+    if (empty($gt['ok'])) { flash((string)($gt['msg'] ?? '请先完成人机验证'), 'err'); redirect('/buy?plan=' . $planId); }
     if (plan_kind($planId) === 'topup') {
         $target = trim((string)($_POST['target'] ?? ''));
         if ($target !== '') {
@@ -1160,6 +1158,8 @@ elseif ($path === '/promo') {
         if ($act === 'withdraw') {
             $amt = round((float)($_POST['amount'] ?? 0), 2);
             $method = (($_POST['method'] ?? 'alipay') === 'usdt') ? 'usdt' : 'alipay';
+            $hg = human_check('withdraw');
+            if (empty($hg['ok'])) { flash((string)($hg['msg'] ?? '请先完成人机验证'), 'err'); redirect('/promo#payout'); }
             $st = aff_stats((int)$me['id']);
             $minWd = max(0.0, (float)setting('aff_min_withdraw', '1'));
             if ($method === 'usdt') {
@@ -1169,8 +1169,8 @@ elseif ($path === '/promo') {
             }
             if ($amt <= 0) { flash('请输入正确的提现金额', 'err'); redirect('/promo#payout'); }
             if ($minWd > 0 && $amt < $minWd) { flash('单次提现最低 ¥' . money($minWd), 'err'); redirect('/promo#payout'); }
-            if ($amt > $st['balance'] + 0.001) { flash('可提现余额不足（当前 ¥' . money($st['balance']) . '）', 'err'); redirect('/promo#payout'); }
-            $usdtAmt = $method === 'usdt' ? round($amt / aff_usdt_rate(), 2) : 0;
+            if ($amt > $st['balance'] + 0.0001) { flash('可提现余额不足（当前 ¥' . money($st['balance']) . '）', 'err'); redirect('/promo#payout'); }
+            $usdtAmt = $method === 'usdt' ? (floor(($amt / aff_usdt_rate()) * 100) / 100) : 0;
             db()->prepare("INSERT INTO aff_withdraws (aff_id,email,amount,alipay_account,alipay_name,qr_file,method,usdt_addr,usdt_chain,usdt_amount,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,'pending',?)")
                 ->execute([(int)$me['id'], $me['email'], $amt,
                     (string)$me['alipay_account'], (string)$me['alipay_name'], (string)$me['qr_file'],
@@ -1278,7 +1278,7 @@ elseif ($path === '/promo') {
         echo '<button type="button" class="btn sm" id="ptAlipay" data-pane="alipay">支付宝</button>';
         echo '<button type="button" class="btn sm ghost" id="ptUsdt" data-pane="usdt">USDT</button>';
         echo '</div>';
-        echo '<p class="muted small" style="margin:0 0 10px">最低提现金额 ¥' . e(money(max(0.01, $minWd))) . ' · 请选择提现方式</p>';
+        echo '<p class="muted small" style="margin:0 0 10px">' . ($minWd > 0 ? '最低提现金额 ¥' . e(money($minWd)) : '不设最低提现金额') . ' · 请选择提现方式</p>';
 
         // ===== 支付宝面板 =====
         echo '<div class="affpane" id="pane-alipay">';
@@ -1290,13 +1290,11 @@ elseif ($path === '/promo') {
             echo '<div class="muted small" style="margin:0 0 10px">当前二维码：<a href="/' . e((string)$aff['qr_file']) . '" target="_blank" rel="noopener">查看</a></div>';
         }
         echo '<button class="btn sm" type="submit">保存支付宝收款信息</button></form>';
-        if ($canWd) {
-            echo '<form method="post" action="/promo" style="margin-top:14px">' . csrf_field() . '<input type="hidden" name="act" value="withdraw"><input type="hidden" name="method" value="alipay">';
-            echo '<label>提现金额（元）<input type="number" name="amount" step="0.01" min="' . e(money($minWd)) . '" max="' . e(money($st['balance'])) . '" value="' . e(money($st['balance'])) . '"></label>';
-            echo '<button class="btn" type="submit">申请提现到支付宝（¥' . e(money($st['balance'])) . '）</button></form>';
-        } else {
-            echo '<p class="muted small" style="margin:14px 0 0">可提现余额不足 ¥' . e(money($minWd)) . '，暂不能申请提现。</p>';
-        }
+        echo '<form method="post" action="/promo" style="margin-top:14px">' . csrf_field() . '<input type="hidden" name="act" value="withdraw"><input type="hidden" name="method" value="alipay">';
+        echo '<label>提现金额（元）<input type="number" name="amount" step="0.01" min="' . e(money($minWd > 0 ? $minWd : 0.01)) . '"' . ($canWd ? ' max="' . e(money($st['balance'])) . '"' : '') . ' placeholder="输入想提现的金额（可提 ¥' . e(money($st['balance'])) . '）" required></label>';
+        if (!$canWd) echo '<p class="muted small" style="margin:0 0 10px">当前可提现 ¥' . e(money($st['balance'])) . ($minWd > 0 ? '，最低提现 ¥' . e(money($minWd)) : '') . '，暂不能申请提现。</p>';
+        human_field('wdA', 'withdraw', false);
+        echo '<button class="btn" type="submit"' . ($canWd ? '' : ' disabled') . '>申请提现到支付宝</button></form>';
         echo '</div>';
 
         // ===== USDT 面板 =====
@@ -1309,20 +1307,19 @@ elseif ($path === '/promo') {
         }
         echo '</select></label>';
         echo '<button class="btn sm" type="submit">保存 USDT 收款信息</button></form>';
-        $usdtBal = round($st['balance'] / aff_usdt_rate(), 2);
-        if ($canWd) {
-            echo '<form method="post" action="/promo" style="margin-top:14px">' . csrf_field() . '<input type="hidden" name="act" value="withdraw"><input type="hidden" name="method" value="usdt">';
-            echo '<label>提现金额（元）<input type="number" name="amount" step="0.01" min="' . e(money($minWd)) . '" max="' . e(money($st['balance'])) . '" value="' . e(money($st['balance'])) . '"></label>';
-            echo '<p class="muted small" style="margin:0 0 10px">按 1 USDT = ¥' . e(money(aff_usdt_rate())) . ' 折算，当前可提现约 ' . e(money($usdtBal)) . ' USDT（' . e($curChain) . '）。</p>';
-            echo '<button class="btn" type="submit">申请提现 USDT（≈' . e(money($usdtBal)) . ' USDT）</button></form>';
-        } else {
-            echo '<p class="muted small" style="margin:14px 0 0">可提现余额不足 ¥' . e(money($minWd)) . '，暂不能申请提现。</p>';
-        }
+        $usdtBal = floor(($st['balance'] / aff_usdt_rate()) * 100) / 100;
+        echo '<form method="post" action="/promo" style="margin-top:14px">' . csrf_field() . '<input type="hidden" name="act" value="withdraw"><input type="hidden" name="method" value="usdt">';
+        echo '<label>提现金额（元）<input type="number" name="amount" step="0.01" min="' . e(money($minWd > 0 ? $minWd : 0.01)) . '"' . ($canWd ? ' max="' . e(money($st['balance'])) . '"' : '') . ' placeholder="输入想提现的金额（可提 ¥' . e(money($st['balance'])) . '）" required></label>';
+        echo '<p class="muted small" style="margin:0 0 10px">按 1 USDT = ¥' . e(money(aff_usdt_rate())) . ' 折算，当前可提现约 ' . e(money($usdtBal)) . ' USDT（' . e($curChain) . '）。';
+        if (!$canWd) echo ' 当前可提现 ¥' . e(money($st['balance'])) . ($minWd > 0 ? '，最低提现 ¥' . e(money($minWd)) : '') . '，暂不能申请提现。';
+        echo '</p>';
+        human_field('wdU', 'withdraw', false);
+        echo '<button class="btn" type="submit"' . ($canWd ? '' : ' disabled') . '>申请提现 USDT</button></form>';
         echo '</div>';
 
         echo '<script>(function(){var btns=document.querySelectorAll("[data-pane]");'
            . 'var panes={alipay:document.getElementById("pane-alipay"),usdt:document.getElementById("pane-usdt")};'
-           . 'function show(p){Object.keys(panes).forEach(function(k){if(panes[k])panes[k].style.display=(k===p)?"":"none";});var eta=document.getElementById("affEta");if(eta)eta.textContent=(p==="usdt")?"5分钟内到账":"约24-48小时内到账";'
+           . 'function show(p){Object.keys(panes).forEach(function(k){if(panes[k])panes[k].style.display=(k===p)?"":"none";});var eta=document.getElementById("affEta");if(eta)eta.textContent=(p==="usdt")?"5分钟内到账":"约24-48小时内到账";var mk=(p==="usdt")?"wdU":"wdA";var fn=window["__verifyMount_"+mk];if(fn){try{fn();}catch(err){}}'
            . 'btns.forEach(function(b){var on=b.getAttribute("data-pane")===p;b.classList.toggle("ghost",!on);});try{localStorage.setItem("affPayout",p);}catch(e){}}'
            . 'btns.forEach(function(b){b.addEventListener("click",function(){show(b.getAttribute("data-pane"));});});'
            . 'var init="alipay";try{init=localStorage.getItem("affPayout")||init;}catch(e){}'
@@ -2568,6 +2565,8 @@ elseif ($path === '/admin/settings') {
         // 只有完整表单提交才处理这些"未勾选=关闭"的字段，避免局部 POST 把配置清空
         $fullForm = isset($_POST['settings_form']) && array_key_exists('site_name', $_POST);
         if ($fullForm) {
+            set_setting('verify_order', isset($_POST['verify_order']) ? '1' : '0');
+            set_setting('verify_withdraw', isset($_POST['verify_withdraw']) ? '1' : '0');
             if (isset($_POST['geetest_form'])) set_setting('geetest_on', isset($_POST['geetest_on']) ? '1' : '0');
             if (isset($_POST['turnstile_form'])) set_setting('turnstile_on', isset($_POST['turnstile_on']) ? '1' : '0');
             if (isset($_POST['turnstile_on']) && isset($_POST['geetest_on'])) {
@@ -2885,6 +2884,11 @@ $gtOn = geetest_enabled();
         $tsOn = turnstile_enabled();
         $tjOn = setting('baidu_tj_on') === '1' && trim((string)cfg('baidu_tj_code')) !== '';
         echo '<details class="fold"><summary>其他配置 ' . (($gtOn || $tsOn || $tjOn) ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
+        echo '<details class="fold sub" open><summary>验证设置（人机验证生效范围）</summary><div class="foldbody">';
+        echo '<label class="row"><input type="checkbox" name="verify_order" value="1"' . (verify_order_enabled() ? ' checked' : '') . '> 订单提交验证（提交订单前必须完成人机验证）</label>';
+        echo '<label class="row"><input type="checkbox" name="verify_withdraw" value="1"' . (verify_withdraw_enabled() ? ' checked' : '') . '> 提现验证（推广返佣申请提现时必须完成人机验证）</label>';
+        echo '<p class="muted small">先在下面启用极验或 Cloudflare Turnstile 其中一种，再在这里勾选哪些场景需要验证，可随时取消。</p>';
+        echo '</div></details>';
         echo '<details class="fold sub"><summary>人机验证（极验 v4） ' . ($gtOn ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
         echo '<input type="hidden" name="geetest_form" value="1">';
         echo '<label class="row"><input type="checkbox" name="geetest_on" value="1"' . (setting('geetest_on') === '1' ? ' checked' : '') . '> 购买页启用极验人机验证（提交订单前必须验证通过）</label>';
@@ -3039,6 +3043,7 @@ elseif ($path === '/admin/promo') {
             set_setting('aff_usdt_rate', (string)$ur);
             set_setting('aff_packages', trim((string)($_POST['aff_packages'] ?? '')));
             set_setting('aff_usdt_auto', isset($_POST['aff_usdt_auto']) ? '1' : '0');
+            set_setting('verify_withdraw', isset($_POST['verify_withdraw']) ? '1' : '0');
             if (array_key_exists('aff_okx_key', $_POST)) set_setting('aff_okx_key', trim((string)$_POST['aff_okx_key']));
             if (!empty($_POST['aff_okx_secret'])) set_setting('aff_okx_secret', secret_encrypt(trim((string)$_POST['aff_okx_secret'])));
             if (!empty($_POST['aff_okx_pass'])) set_setting('aff_okx_pass', secret_encrypt(trim((string)$_POST['aff_okx_pass'])));
@@ -3190,10 +3195,11 @@ elseif ($path === '/admin/promo') {
         echo '<div class="panel" id="affset"><h3 style="margin-top:0">推广设置</h3>';
         echo '<form method="post" action="/admin/promo">' . csrf_field() . '<input type="hidden" name="act" value="settings">';
         echo '<label class="row"><input type="checkbox" name="aff_on" value="1"' . (aff_enabled() ? ' checked' : '') . '> 开启推广返佣功能（关闭后前台入口隐藏、不再计新佣金）</label>';
-        echo '<div class="row2"><label>默认提成百分比<input type="number" name="aff_default_rate" step="0.1" min="0" max="100" value="' . e($pct(aff_default_rate())) . '">  %</label>';
+        echo '<div class="row2"><label>默认提成百分比<span style="display:flex;align-items:center;gap:8px"><input type="number" name="aff_default_rate" step="0.1" min="0" max="100" style="flex:1;min-width:0" value="' . e($pct(aff_default_rate())) . '"><span style="font-size:13px;color:#c9c9c9">%</span></span></label>';
         echo '<label>最低提现金额（元）<input type="number" name="aff_min_withdraw" step="0.01" min="0" value="' . e((string)(float)setting('aff_min_withdraw', '1')) . '"></label></div>';
         echo '<label>USDT 提现汇率（1 USDT 折合人民币，如 7.2）<input type="number" name="aff_usdt_rate" step="0.0001" min="0.01" value="' . e((string)aff_usdt_rate()) . '"></label>';
         echo '<label class="row"><input type="checkbox" name="aff_usdt_auto" value="1"' . (aff_okx_auto_enabled() ? ' checked' : '') . '> 开启 USDT 自动提现（用户申请 USDT 提现时自动通过 OKX 提币，无需人工处理）</label>';
+        echo '<label class="row"><input type="checkbox" name="verify_withdraw" value="1"' . (verify_withdraw_enabled() ? ' checked' : '') . '> 提现时启用 Cloudflare 人机验证（用户申请提现前需通过验证）</label>';
         echo '<div class="row2"><label>欧易 API Key<input type="text" name="aff_okx_key" value="' . e((string)setting('aff_okx_key', '')) . '" placeholder="OKX 的 API Key"></label>';
         echo '<label>欧易 Secret Key<input type="password" name="aff_okx_secret" placeholder="' . (setting('aff_okx_secret', '') !== '' ? '已保存，留空不修改' : 'OKX 的 Secret Key') . '"></label></div>';
         echo '<label>欧易 Passphrase<input type="password" name="aff_okx_pass" placeholder="' . (setting('aff_okx_pass', '') !== '' ? '已保存，留空不修改' : '创建 API Key 时设置的 Passphrase') . '"></label>';

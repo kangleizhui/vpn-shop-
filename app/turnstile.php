@@ -8,19 +8,21 @@ function turnstile_enabled(): bool {
 }
 
 /** 购买页表单里的验证组件（放在邮箱输入框下面） */
-function turnstile_field(): void {
+function turnstile_field(string $key = '', bool $autoload = true): void {
     if (!turnstile_enabled()) return;
     $site = trim((string)cfg('turnstile_site'));
+    $sfx = $key === '' ? '' : ('_' . preg_replace('/[^A-Za-z0-9]/', '', $key));
+    $box = 'tsBox' . $sfx; $wg = 'tsWidget' . $sfx; $tip = 'tsTip' . $sfx;
     echo '<link rel="preconnect" href="https://challenges.cloudflare.com" crossorigin>';
-    echo '<div class="ts-box" id="tsBox" style="margin:12px 0 4px;min-height:74px">'
-       . '<div class="ts-widget" id="tsWidget"></div>'
-       . '<div class="ts-tip" id="tsTip" style="font-size:12px;opacity:.7">正在加载人机验证…</div>'
+    echo '<div class="ts-box" id="' . e($box) . '" style="margin:12px 0 4px;min-height:74px">'
+       . '<div class="ts-widget" id="' . e($wg) . '"></div>'
+       . '<div class="ts-tip" id="' . e($tip) . '" style="font-size:12px;opacity:.7">正在加载人机验证…</div>'
        . '</div>'
        . '<input type="hidden" name="cf-turnstile-response" value="">';
     $js = <<<'JS'
 <script>(function(){
-var box=document.getElementById("tsBox");if(!box)return;
-var form=box.closest("form"),tip=document.getElementById("tsTip");
+var box=document.getElementById("__TS_BOX__");if(!box)return;
+var form=box.closest("form"),tip=document.getElementById("__TS_TIP__");
 var SITE=__TS_SITE__,tries=0,inited=false,ok=false;
 function tok(v){var el=form?form.querySelector('input[name="cf-turnstile-response"]'):null;if(el)el.value=v||"";ok=!!v;}
 function setTip(m,c){if(!tip)return;tip.style.display="block";tip.textContent=m;tip.style.color=c||"";}
@@ -33,7 +35,7 @@ function render(){
   if(typeof window.turnstile==="undefined"||typeof window.turnstile.render!=="function")return false;
   if(inited)return true;
   try{
-    window.turnstile.render("#tsWidget",{sitekey:SITE,theme:"dark",language:"zh-cn","response-field":false,
+    window.turnstile.render("#__TS_WIDGET__",{sitekey:SITE,theme:"dark",language:"zh-cn","response-field":false,
       callback:function(t){tok(t);hideTip();},
       "expired-callback":function(){tok("");setTip("验证已过期，请重新验证","#ff6b6b");},
       "error-callback":function(){tok("");actionTip("人机验证加载失败","点此重试",reload);return true;}
@@ -41,14 +43,14 @@ function render(){
     inited=true;
     var tick=0,iv=setInterval(function(){
       tick++;
-      var w=document.getElementById("tsWidget");
+      var w=document.getElementById("__TS_WIDGET__");
       if(w&&w.childElementCount>0){hideTip();clearInterval(iv);}
       else if(tick>50){clearInterval(iv);}
     },200);
     return true;
   }catch(e){return false;}
 }
-function reload(){inited=false;var w=document.getElementById("tsWidget");if(w)w.innerHTML="";tok("");tries=0;setTip("正在加载人机验证…");load();}
+function reload(){inited=false;var w=document.getElementById("__TS_WIDGET__");if(w)w.innerHTML="";tok("");tries=0;setTip("正在加载人机验证…");load();}
 function next(){
   if(inited)return;
   if(tries<4){setTimeout(load,300+tries*400);}
@@ -71,13 +73,18 @@ if(form)form.addEventListener("submit",function(e){
   var em=form.querySelector('input[name="email"]');
   if(em&&em.type==="email"&&!em.value.trim()){if(em.reportValidity)em.reportValidity();em.focus();return;}
   if(!inited){setTip("人机验证还在加载，请稍候","#ff6b6b");return;}
-  setTip("请先完成上方的人机验证再提交订单","#ff6b6b");
+  setTip("请先完成上方的人机验证再提交","#ff6b6b");
 });
 window.addEventListener("online",function(){if(!ok)reload();});
-load();
+if(__TS_AUTO__){load();}else{window["__verifyMount_"+__TS_KEY__]=function(){if(!inited)load();};}
 })();</script>
 JS;
-    echo str_replace('__TS_SITE__', json_encode($site), $js);
+    $js = str_replace(
+        ['__TS_SITE__', '__TS_BOX__', '__TS_WIDGET__', '__TS_TIP__', '__TS_AUTO__', '__TS_KEY__'],
+        [json_encode($site), $box, $wg, $tip, $autoload ? 'true' : 'false', json_encode($key)],
+        $js
+    );
+    echo $js;
 }
 
 /** 服务端二次校验；Turnstile 接口异常时放行，避免验证服务故障阻断下单 */
@@ -109,12 +116,24 @@ function turnstile_check(): array {
 }
 
 /** 购买页调用：Turnstile 优先，否则极验 */
-function human_field(): void {
-    if (turnstile_enabled()) turnstile_field();
-    else geetest_field();
+function verify_order_enabled(): bool { return setting('verify_order', '1') !== '0'; }
+function verify_withdraw_enabled(): bool { return setting('verify_withdraw', '1') === '1'; }
+
+/** 当前场景是否需要人机验证（引擎已启用 + 该场景被勾选） */
+function human_required(string $ctx = 'order'): bool {
+    if (!turnstile_enabled() && !geetest_enabled()) return false;
+    if ($ctx === 'withdraw') return verify_withdraw_enabled();
+    return verify_order_enabled();
 }
 
-function human_check(): array {
+function human_field(string $key = '', string $ctx = 'order', bool $autoload = true): void {
+    if (!human_required($ctx)) return;
+    if (turnstile_enabled()) turnstile_field($key, $autoload);
+    else geetest_field($key, $autoload);
+}
+
+function human_check(string $ctx = 'order'): array {
+    if (!human_required($ctx)) return ['ok' => true, 'skip' => true];
     if (turnstile_enabled()) return turnstile_check();
     return geetest_check();
 }
