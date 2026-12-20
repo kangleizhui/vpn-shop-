@@ -1265,7 +1265,7 @@ elseif ($path === '/promo') {
             echo '</div>';
         }
 
-        echo '<h3 id="payout">收款与提现</h3>';
+        echo '<h3 id="payout">收款与提现<span class="muted" id="affEta" style="font-size:12px;font-weight:400;margin-left:8px">约24-48小时内到账</span></h3>';
         $minWd = max(0.0, (float)setting('aff_min_withdraw', '1'));
         $canWd = ($st['balance'] + 0.001 >= $minWd && $st['balance'] > 0);
         $curChain = (string)($aff['usdt_chain'] ?? 'TRC20');
@@ -1322,7 +1322,7 @@ elseif ($path === '/promo') {
 
         echo '<script>(function(){var btns=document.querySelectorAll("[data-pane]");'
            . 'var panes={alipay:document.getElementById("pane-alipay"),usdt:document.getElementById("pane-usdt")};'
-           . 'function show(p){Object.keys(panes).forEach(function(k){if(panes[k])panes[k].style.display=(k===p)?"":"none";});'
+           . 'function show(p){Object.keys(panes).forEach(function(k){if(panes[k])panes[k].style.display=(k===p)?"":"none";});var eta=document.getElementById("affEta");if(eta)eta.textContent=(p==="usdt")?"5分钟内到账":"约24-48小时内到账";'
            . 'btns.forEach(function(b){var on=b.getAttribute("data-pane")===p;b.classList.toggle("ghost",!on);});try{localStorage.setItem("affPayout",p);}catch(e){}}'
            . 'btns.forEach(function(b){b.addEventListener("click",function(){show(b.getAttribute("data-pane"));});});'
            . 'var init="alipay";try{init=localStorage.getItem("affPayout")||init;}catch(e){}'
