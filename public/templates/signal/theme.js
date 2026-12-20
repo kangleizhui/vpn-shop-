@@ -732,33 +732,48 @@
   });
 })();
 
-/* 12. hero-actions：高亮随指针/触摸转移（委托，兼容 pjax 注入内容） */
+/* 12. hero-actions：高亮随指针/触摸转移（委托，兼容 pjax 注入内容；触摸滑动时保持稳定） */
 (function () {
+  function rootOf(el) { return el && el.closest ? el.closest('.hero-actions') : null; }
   function pick(a) {
-    var h = a.closest('.hero-actions');
+    var h = rootOf(a);
     if (!h) return;
     h.classList.add('ha-any');
     h.querySelectorAll('a.btn').forEach(function (x) { x.classList.toggle('ha-hl', x === a); });
   }
-  function clear(el) {
-    var h = el && el.closest ? el.closest('.hero-actions') : null;
+  function clear(h) {
     if (!h) return;
     h.classList.remove('ha-any');
     h.querySelectorAll('a.btn').forEach(function (x) { x.classList.remove('ha-hl'); });
   }
   function target(e) {
     var t = e.target;
-    return t && t.closest ? t.closest('.hero-actions a.btn') : null;
+    if (!t || !t.closest) return null;
+    if (t.nodeType === 3) t = t.parentElement;
+    return t.closest ? t.closest('.hero-actions a.btn') : null;
   }
-  document.addEventListener('pointerover', function (e) { var a = target(e); if (a) pick(a); }, true);
-  document.addEventListener('pointerdown', function (e) { var a = target(e); if (a) pick(a); }, true);
-  document.addEventListener('touchstart', function (e) { var a = target(e); if (a) pick(a); }, { passive: true, capture: true });
+  function clearAt(el) { clear(rootOf(el)); }
+  var touchA = null;
+  document.addEventListener('touchstart', function (e) {
+    var a = target(e);
+    if (!a) return;
+    touchA = a;
+    pick(a);
+  }, { passive: true, capture: true });
+  document.addEventListener('pointerover', function (e) {
+    if (e.pointerType === 'touch' || touchA) return;
+    var a = target(e); if (a) pick(a);
+  }, true);
+  document.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'touch') return;
+    var a = target(e); if (a) pick(a);
+  }, true);
   document.addEventListener('pointerout', function (e) {
-    var h = e.target && e.target.closest ? e.target.closest('.hero-actions') : null;
+    if (e.pointerType === 'touch' || touchA) return;
+    var h = rootOf(e.target);
     if (!h) return;
     var rt = e.relatedTarget;
     if (rt && h.contains(rt)) return;
-    h.classList.remove('ha-any');
-    h.querySelectorAll('a.btn').forEach(function (x) { x.classList.remove('ha-hl'); });
+    clear(h);
   }, true);
 })();
