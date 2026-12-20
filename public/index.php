@@ -27,6 +27,11 @@ if (!preg_match('#^/(admin|api|assets|uploads|downloads)(/|$)#', $path)) aff_may
 /* ================= 视图 ================= */
 
 
+/** 百度统计自定义事件入队（在 page_head 输出 _hmt.push(['_trackEvent',…])） */
+function tj_evt(string $cat, string $act, string $label, float $val = 0.0): void {
+    $GLOBALS['__tj_events'][] = ['c' => $cat, 'a' => $act, 'l' => $label, 'v' => $val];
+}
+
 function page_head(string $title, array $opt = []): void {
     $seo = seo_meta(seo_path(), $title);
     echo '<!doctype html><html lang="' . e($seo['lang']) . '"><head><meta charset="utf-8">';
@@ -63,7 +68,12 @@ function page_head(string $title, array $opt = []): void {
         if (preg_match('/hm\.js\?([A-Za-z0-9]{8,64})/', $__tjRaw, $__tjm)) $__tjId = $__tjm[1];
         elseif (preg_match('/^[A-Za-z0-9]{8,64}$/', $__tjRaw)) $__tjId = $__tjRaw;
     }
+    $__tjOrder = $_SESSION['tj_aff_order'] ?? null;
+    unset($_SESSION['tj_aff_order']);
     if (!$__adminArea && setting('baidu_tj_on') === '1' && $__tjId !== '') {
+        if (is_array($__tjOrder) && !empty($__tjOrder['code'])) {
+            tj_evt('推广链接', '下单', aff_link_url((string)$__tjOrder['code']), (float)($__tjOrder['amount'] ?? 0));
+        }
         echo str_replace('__TJ_ID__', $__tjId, <<<'HM'
 <script>
 var _hmt = _hmt || [];
@@ -77,7 +87,12 @@ var _hmt = _hmt || [];
 HM
         );
         echo "\n";
+        $__tje = $GLOBALS['__tj_events'] ?? [];
+        if ($__tje) {
+            echo '<script>(function(){var q=' . json_encode(array_values($__tje), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ';for(var i=0;i<q.length;i++){var e=q[i];_hmt.push(["_trackEvent",e.c,e.a,e.l,e.v]);}})();</script>' . "\n";
+        }
     }
+    $GLOBALS['__tj_events'] = [];
     if (!$__adminArea) stats_snippet();
     echo '</head><body>';
     if (!empty($opt['video'])) {
@@ -556,6 +571,8 @@ elseif ($path === '/order' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $ins->execute([$no, (int)$plan['id'], (string)$plan['name'], 0, (float)$plan['traffic_gb'], (float)$plan['price'],
                        $email, $contact, now(), $target]);
         aff_bind_order($no, $email);
+        $ac0 = (string)db()->query("SELECT aff_code FROM orders WHERE order_no=" . db()->quote($no))->fetchColumn();
+        if ($ac0 !== '') $_SESSION['tj_aff_order'] = ['code' => $ac0, 'amount' => (float)$plan['price']];
         redirect('/pay/' . $no);
     }
 
@@ -576,6 +593,8 @@ elseif ($path === '/order' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $ins->execute([$no, $plan['id'], $plan['name'], $orderDays, $plan['traffic_gb'], $plan['price'],
                    $email, $contact, now(), $serverId, $region]);
     aff_bind_order($no, $email);
+    $ac0 = (string)db()->query("SELECT aff_code FROM orders WHERE order_no=" . db()->quote($no))->fetchColumn();
+    if ($ac0 !== '') $_SESSION['tj_aff_order'] = ['code' => $ac0, 'amount' => (float)$plan['price']];
     redirect('/pay/' . $no);
 }
 
@@ -1006,6 +1025,14 @@ elseif (preg_match('#^/order/([A-Za-z0-9]+)$#', $path, $m)) {
     $o = get_order($m[1]);
     if (!$o) { http_response_code(404); exit('订单不存在'); }
     if ($o['status'] === 'paid') { provision_order((int)$o['id']); $o = get_order($m[1]); }
+    // 推广成交事件（百度统计）：同一订单只上报一次
+    if (!empty($o['aff_code']) && in_array($o['status'], ['paid', 'provisioned'], true)) {
+        $k = 'o' . (string)$o['order_no'];
+        if (empty($_SESSION['tj_aff_seen'][$k])) {
+            $_SESSION['tj_aff_seen'][$k] = 1;
+            tj_evt('推广链接', '成交', aff_link_url((string)$o['aff_code']), (float)$o['amount']);
+        }
+    }
 
     page('订单详情', function () use ($o) {
         echo '<div class="panel narrow"><h2>订单详情</h2>';
@@ -1119,7 +1146,17 @@ elseif (preg_match('#^/order/([A-Za-z0-9]+)$#', $path, $m)) {
 elseif ($path === '/promo') {
     aff_ready();
     if (!aff_enabled()) { page('推广返佣', function () { echo '<div class="panel narrow"><h2>推广返佣</h2><p class="muted">推广返佣功能暂未开放。</p></div>'; }); }
-    if (isset($_GET['logout'])) { unset($_SESSION['aff_email']); redirect('/promo'); }
+    if (isset($_GET['logout'])) { unset($_SESSION['aff_email'], $_SESSION['aff_admin_as']); redirect('/promo'); }
+    if (is_admin() && isset($_GET['exit'])) { unset($_SESSION['aff_email'], $_SESSION['aff_admin_as']); redirect('/promo'); }
+    // 管理员预览某个推广员的推广中心
+    if (is_admin() && isset($_GET['as'])) {
+        $aa = aff_row_by_id((int)$_GET['as']);
+        if ($aa) {
+            $_SESSION['aff_email'] = strtolower((string)$aa['email']);
+            $_SESSION['aff_admin_as'] = (int)$aa['id'];
+            redirect('/promo');
+        }
+    }
     $email = strtolower(trim((string)($_SESSION['aff_email'] ?? '')));
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -1213,6 +1250,8 @@ elseif ($path === '/promo') {
             if (!$pkg) { flash('该升级套餐不存在', 'err'); redirect('/promo'); }
             if ((float)$me['rate'] >= $pkg['rate'] - 0.001) { flash('你当前的提成比例已不低于该套餐', 'err'); redirect('/promo'); }
             if (!epay_enabled()) { flash('在线支付暂未配置，请联系管理员', 'err'); redirect('/promo'); }
+            $hgu = human_check('upgrade');
+            if (empty($hgu['ok'])) { flash((string)($hgu['msg'] ?? '请先完成人机验证'), 'err'); redirect('/promo#upgrade'); }
             $up = aff_new_upgrade((int)$me['id'], (float)$pkg['price'], (float)$pkg['rate']);
             if (!$up) { flash('创建升级订单失败，请重试', 'err'); redirect('/promo'); }
             redirect(aff_epay_url($up));
@@ -1337,6 +1376,9 @@ elseif ($path === '/promo') {
 
         echo '<div class="panel">';
         echo '<div class="paneltop"><h2 style="margin:0">推广中心</h2><a class="btn ghost sm" href="/promo?logout=1">退出</a></div>';
+        if (is_admin() && !empty($_SESSION['aff_admin_as'])) {
+            echo '<div class="alert warn" style="margin-top:0">管理员预览中：正在查看 <b>' . e($aff['email']) . '</b> 的推广中心 · <a href="/promo?exit=1">退出预览</a> · <a href="/admin/promo?aff=' . (int)$aff['id'] . '">返回后台详情</a></div>';
+        }
         echo '<p class="muted small" style="margin-top:0">账号：' . e($aff['email']) . ' · 当前提成 <b style="color:#fff">' . e($pct((float)$aff['rate'])) . '%</b></p>';
         echo '<label>我的推广链接</label>';
         echo '<div class="copybox"><input id="afflink" readonly value="' . e($link) . '"><button class="btn sm" type="button" onclick="affCopy(this)">复制</button></div>';
@@ -1351,8 +1393,10 @@ elseif ($path === '/promo') {
         echo '</div>';
 
         $pkgs = aff_packages();
+        $needVUp = human_required('upgrade');
         if ($pkgs) {
-            echo '<h3>升级提成</h3><p class="muted small" style="margin-top:0">一次付费，永久生效。</p><div class="grid3">';
+            echo '<div class="affpane" id="pane-upgrade">';
+            echo '<h3 id="upgrade">升级提成</h3><p class="muted small" style="margin-top:0">一次付费，永久生效。</p><div class="grid3">';
             foreach ($pkgs as $p) {
                 $has = (float)$aff['rate'] >= $p['rate'] - 0.001;
                 echo '<div class="orderitem" style="padding:14px 16px;display:block;width:auto">';
@@ -1361,14 +1405,17 @@ elseif ($path === '/promo') {
                 if ($has) {
                     echo '<span class="pill ok">已拥有</span>';
                 } else {
-                    echo '<form method="post" action="/promo">' . csrf_field()
+                    echo '<form method="post" action="/promo"' . ($needVUp ? ' class="vfy"' : '') . '>' . csrf_field()
                        . '<input type="hidden" name="act" value="upgrade">'
                        . '<input type="hidden" name="price" value="' . e(money($p['price'])) . '">'
-                       . '<input type="hidden" name="rate" value="' . e((string)$p['rate']) . '">'
-                       . '<button class="btn sm wide" type="submit">¥' . e(money($p['price'])) . ' 升级</button></form>';
+                       . '<input type="hidden" name="rate" value="' . e((string)$p['rate']) . '">';
+                    if ($needVUp) human_hidden_fields();
+                    echo '<button class="btn sm wide" type="submit">¥' . e(money($p['price'])) . ' 升级</button></form>';
                 }
                 echo '</div>';
             }
+            echo '</div>';
+            if ($needVUp && !human_required('withdraw')) human_field_shared('upg', true);
             echo '</div>';
         }
 
@@ -2686,6 +2733,7 @@ elseif ($path === '/admin/settings') {
             set_setting('verify_order', isset($_POST['verify_order']) ? '1' : '0');
             set_setting('verify_withdraw', isset($_POST['verify_withdraw']) ? '1' : '0');
             set_setting('verify_promo', isset($_POST['verify_promo']) ? '1' : '0');
+            set_setting('verify_upgrade', isset($_POST['verify_upgrade']) ? '1' : '0');
             if (isset($_POST['geetest_form'])) set_setting('geetest_on', isset($_POST['geetest_on']) ? '1' : '0');
             if (isset($_POST['turnstile_form'])) set_setting('turnstile_on', isset($_POST['turnstile_on']) ? '1' : '0');
             if (isset($_POST['turnstile_on']) && isset($_POST['geetest_on'])) {
@@ -3007,6 +3055,7 @@ $gtOn = geetest_enabled();
         echo '<label class="row"><input type="checkbox" name="verify_order" value="1"' . (verify_order_enabled() ? ' checked' : '') . '> 订单提交验证（提交订单前必须完成人机验证）</label>';
         echo '<label class="row"><input type="checkbox" name="verify_withdraw" value="1"' . (verify_withdraw_enabled() ? ' checked' : '') . '> 提现验证（推广返佣申请提现时必须完成人机验证）</label>';
         echo '<label class="row"><input type="checkbox" name="verify_promo" value="1"' . (verify_promo_enabled() ? ' checked' : '') . '> 推广验证（生成/查询推广链接时必须完成人机验证）</label>';
+        echo '<label class="row"><input type="checkbox" name="verify_upgrade" value="1"' . (verify_upgrade_enabled() ? ' checked' : '') . '> 升级验证（推广中心升级提成时必须完成人机验证）</label>';
         echo '<p class="muted small">先在下面启用极验或 Cloudflare Turnstile 其中一种，再在这里勾选哪些场景需要验证，可随时取消。</p>';
         echo '</div></details>';
         echo '<details class="fold sub"><summary>人机验证（极验 v4） ' . ($gtOn ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
@@ -3165,6 +3214,7 @@ elseif ($path === '/admin/promo') {
             set_setting('aff_usdt_auto', isset($_POST['aff_usdt_auto']) ? '1' : '0');
             set_setting('verify_withdraw', isset($_POST['verify_withdraw']) ? '1' : '0');
             set_setting('verify_promo', isset($_POST['verify_promo']) ? '1' : '0');
+            set_setting('verify_upgrade', isset($_POST['verify_upgrade']) ? '1' : '0');
             if (array_key_exists('aff_okx_key', $_POST)) set_setting('aff_okx_key', trim((string)$_POST['aff_okx_key']));
             if (!empty($_POST['aff_okx_secret'])) set_setting('aff_okx_secret', secret_encrypt(trim((string)$_POST['aff_okx_secret'])));
             if (!empty($_POST['aff_okx_pass'])) set_setting('aff_okx_pass', secret_encrypt(trim((string)$_POST['aff_okx_pass'])));
@@ -3232,7 +3282,9 @@ elseif ($path === '/admin/promo') {
         page('推广详情', function () use ($a, $st, $clicks, $ords, $ups, $wds) {
             echo '<div class="actions" style="justify-content:space-between;align-items:center"><h2 style="margin:0">推广员：' . e($a['email']) . '</h2><a class="btn ghost" href="/admin/promo">返回推广列表</a></div>';
             echo '<div class="panel">';
-            echo '<p class="muted small" style="margin-top:0">推广码 <b class="mono">' . e($a['code']) . '</b> · 注册时间 ' . e($a['created_at']) . ' · 推广链接 <span class="mono">' . e(rtrim(site_url(), '/') . '/?ref=' . $a['code']) . '</span></p>';
+            $aLink = aff_link_url((string)$a['code']);
+            echo '<p class="muted small" style="margin-top:0">推广码 <b class="mono">' . e($a['code']) . '</b> · 注册时间 ' . e($a['created_at']) . ' · 推广链接 <a class="mono" href="' . e($aLink) . '" target="_blank" rel="noopener">' . e($aLink) . '</a></p>';
+            echo '<div class="actions" style="gap:8px;flex-wrap:wrap;margin-bottom:4px"><a class="btn sm" href="/promo?as=' . (int)$a['id'] . '" target="_blank" rel="noopener">查看他的推广页面</a><a class="btn sm ghost" href="' . e($aLink) . '" target="_blank" rel="noopener">打开专属链接</a></div>';
             echo '<div class="actions" style="gap:10px;flex-wrap:wrap">';
             foreach ([['点击量', (string)$st['clicks'] . '（今日 ' . (int)$st['clicks_today'] . '）'], ['成交订单', (int)$st['orders'] . ' 笔'],
                       ['成交总额', '¥' . money($st['amount'])], ['累计提成', '¥' . money($st['commission'])],
@@ -3322,6 +3374,7 @@ elseif ($path === '/admin/promo') {
         echo '<label class="row"><input type="checkbox" name="aff_usdt_auto" value="1"' . (aff_okx_auto_enabled() ? ' checked' : '') . '> 开启 USDT 自动提现（用户申请 USDT 提现时自动通过 OKX 提币，无需人工处理）</label>';
         echo '<label class="row"><input type="checkbox" name="verify_withdraw" value="1"' . (verify_withdraw_enabled() ? ' checked' : '') . '> 提现时启用 Cloudflare 人机验证（用户申请提现前需通过验证）</label>';
         echo '<label class="row"><input type="checkbox" name="verify_promo" value="1"' . (verify_promo_enabled() ? ' checked' : '') . '> 生成/查询推广链接时启用 Cloudflare 人机验证</label>';
+        echo '<label class="row"><input type="checkbox" name="verify_upgrade" value="1"' . (verify_upgrade_enabled() ? ' checked' : '') . '> 升级提成时启用 Cloudflare 人机验证</label>';
         echo '<div class="row2"><label>欧易 API Key<input type="text" name="aff_okx_key" value="' . e((string)setting('aff_okx_key', '')) . '" placeholder="OKX 的 API Key"></label>';
         echo '<label>欧易 Secret Key<input type="password" name="aff_okx_secret" placeholder="' . (setting('aff_okx_secret', '') !== '' ? '已保存，留空不修改' : 'OKX 的 Secret Key') . '"></label></div>';
         echo '<label>欧易 Passphrase<input type="password" name="aff_okx_pass" placeholder="' . (setting('aff_okx_pass', '') !== '' ? '已保存，留空不修改' : '创建 API Key 时设置的 Passphrase') . '"></label>';
@@ -3375,9 +3428,10 @@ elseif ($path === '/admin/promo') {
             echo '<table><tr><th>邮箱</th><th>推广码</th><th>提成</th><th>点击</th><th>成交</th><th>累计提成</th><th>可提现</th><th>已打款</th><th>操作</th></tr>';
             foreach ($rows as $a) {
                 $s = aff_stats((int)$a['id']);
-                echo '<tr><td>' . e((string)$a['email']) . '</td><td class="mono">' . e((string)$a['code']) . '</td><td>' . e($pct((float)$a['rate'])) . '%</td>';
+                $aLink = aff_link_url((string)$a['code']);
+                echo '<tr><td>' . e((string)$a['email']) . '</td><td class="mono"><a href="' . e($aLink) . '" target="_blank" rel="noopener">' . e((string)$a['code']) . '</a></td><td>' . e($pct((float)$a['rate'])) . '%</td>';
                 echo '<td>' . (int)$s['clicks'] . '</td><td>' . (int)$s['orders'] . '</td><td>¥' . e(money($s['commission'])) . '</td><td>¥' . e(money($s['balance'])) . '</td><td>¥' . e(money($s['paid_out'])) . '</td>';
-                echo '<td><a class="btn xs ghost" href="/admin/promo?aff=' . (int)$a['id'] . '">详情</a></td></tr>';
+                echo '<td><a class="btn xs ghost" href="/admin/promo?aff=' . (int)$a['id'] . '">详情</a> <a class="btn xs ghost" href="/promo?as=' . (int)$a['id'] . '" target="_blank" rel="noopener">推广页</a></td></tr>';
             }
             echo '</table>';
         }

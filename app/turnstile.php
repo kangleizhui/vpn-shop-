@@ -24,9 +24,9 @@ function turnstile_field(string $key = '', bool $autoload = true, bool $shared =
 var box=document.getElementById("__TS_BOX__");if(!box)return;
 var form=box.closest("form"),tip=document.getElementById("__TS_TIP__");
 var SHARED=__TS_SHARED__;
-function getVfs(){if(!SHARED)return form?[form]:[];var sc=box.closest(".affpane")||document;return Array.prototype.slice.call(sc.querySelectorAll("form.vfy"));}
-var SITE=__TS_SITE__,tries=0,inited=false,ok=false;
-function tok(v){getVfs().forEach(function(f){var els=f.querySelectorAll('input[name="cf-turnstile-response"]');for(var i=0;i<els.length;i++)els[i].value=v||"";});ok=!!v;}
+function getVfs(){if(!SHARED)return form?[form]:[];var sc=box.closest(".affpane")||document;var a=Array.prototype.slice.call(sc.querySelectorAll("form.vfy"));var up=document.getElementById("pane-upgrade");if(up&&up!==sc){var b=up.querySelectorAll("form.vfy");for(var i=0;i<b.length;i++){if(a.indexOf(b[i])<0)a.push(b[i]);}}return a;}
+var SITE=__TS_SITE__,tries=0,inited=false,ok=false,lastTok="";
+function tok(v){lastTok=v||"";getVfs().forEach(function(f){var els=f.querySelectorAll('input[name="cf-turnstile-response"]');for(var i=0;i<els.length;i++)els[i].value=lastTok;});ok=!!v;}
 function setTip(m,c){if(!tip)return;tip.style.display="block";tip.textContent=m;tip.style.color=c||"";}
 function hideTip(){if(tip)tip.style.display="none";}
 function actionTip(msg,btn,fn){if(!tip)return;tip.style.display="block";tip.style.color="#ff6b6b";tip.textContent=msg+" ";
@@ -71,14 +71,20 @@ function load(){
   document.head.appendChild(s);
 }
 function goVfy(){try{box.scrollIntoView({behavior:"smooth",block:"center"});}catch(err){try{box.scrollIntoView();}catch(e){}}setTimeout(function(){try{var r=box.getBoundingClientRect();if(r.top<0||r.top>innerHeight-100)box.scrollIntoView({block:"center",behavior:"instant"});}catch(e){}},700);}
+window.__vfyW=window.__vfyW||[];
+window.__vfyW.push({box:box,tip:tip,ok:function(){return ok;},apply:function(f){var el=f.querySelector('input[name="cf-turnstile-response"]');if(el)el.value=lastTok;},tipfn:setTip,ready:function(){return inited;}});
+function pickW(){var ws=window.__vfyW||[],i;for(i=0;i<ws.length;i++){if(ws[i].ok()&&ws[i].box.offsetParent!==null)return ws[i];}for(i=0;i<ws.length;i++){if(ws[i].ok())return ws[i];}return null;}
+function visW(){var ws=window.__vfyW||[],i;for(i=0;i<ws.length;i++){if(ws[i].box.offsetParent!==null)return ws[i];}return ws[0]||null;}
 function attachGuards(){getVfs().forEach(function(f){if(f.getAttribute("data-vfy")==="1")return;f.setAttribute("data-vfy","1");f.addEventListener("submit",function(e){
-  if(ok)return;e.preventDefault();
+  var w=pickW();if(w){w.apply(f);return;}
+  e.preventDefault();
   setTimeout(function(){try{f.querySelectorAll(".is-loading").forEach(function(b){b.classList.remove("is-loading");});}catch(err){}},0);
   var em=f.querySelector('input[name="email"]');
   if(em&&em.type==="email"&&!em.value.trim()){if(em.reportValidity)em.reportValidity();em.focus();return;}
-  if(!inited){setTip("人机验证还在加载，请稍候","#ff6b6b");goVfy();return;}
-  setTip("请先完成上方的人机验证再提交","#ff6b6b");
-  goVfy();
+  var vw=visW();if(!vw)return;
+  if(!vw.ready()){vw.tipfn("人机验证还在加载，请稍候","#ff6b6b");}else{vw.tipfn("请先完成上方的人机验证再提交","#ff6b6b");}
+  try{vw.box.scrollIntoView({behavior:"smooth",block:"center"});}catch(err){try{vw.box.scrollIntoView();}catch(e2){}}
+  setTimeout(function(){try{var r=vw.box.getBoundingClientRect();if(r.top<0||r.top>innerHeight-100)vw.box.scrollIntoView({block:"center",behavior:"instant"});}catch(e3){}},700);
 });});}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",attachGuards);else attachGuards();
 window.addEventListener("online",function(){if(!ok)reload();});
@@ -125,12 +131,14 @@ function turnstile_check(): array {
 function verify_order_enabled(): bool { return setting('verify_order', '1') !== '0'; }
 function verify_withdraw_enabled(): bool { return setting('verify_withdraw', '1') === '1'; }
 function verify_promo_enabled(): bool { return setting('verify_promo', '1') === '1'; }
+function verify_upgrade_enabled(): bool { return setting('verify_upgrade', '1') === '1'; }
 
 /** 当前场景是否需要人机验证（引擎已启用 + 该场景被勾选） */
 function human_required(string $ctx = 'order'): bool {
     if (!turnstile_enabled() && !geetest_enabled()) return false;
     if ($ctx === 'withdraw') return verify_withdraw_enabled();
     if ($ctx === 'promo') return verify_promo_enabled();
+    if ($ctx === 'upgrade') return verify_upgrade_enabled();
     return verify_order_enabled();
 }
 

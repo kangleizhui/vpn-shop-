@@ -28,10 +28,10 @@ function geetest_field(string $key = '', bool $autoload = true, bool $shared = f
 var box=document.getElementById("__GT_BOX__");if(!box)return;
 var form=box.closest("form"),tip=document.getElementById("__GT_TIP__");
 var SHARED=__GT_SHARED__;
-function getVfs(){if(!SHARED)return form?[form]:[];var sc=box.closest(".affpane")||document;return Array.prototype.slice.call(sc.querySelectorAll("form.vfy"));}
-var ready=false,ok=false,inited=false,tries=0,ID=__GT_ID__;
-function fill(o){["lot_number","captcha_output","pass_token","gen_time"].forEach(function(k){
-  getVfs().forEach(function(f){var el=f.querySelector('input[name="'+k+'"]');if(el)el.value=o[k]||"";});});}
+function getVfs(){if(!SHARED)return form?[form]:[];var sc=box.closest(".affpane")||document;var a=Array.prototype.slice.call(sc.querySelectorAll("form.vfy"));var up=document.getElementById("pane-upgrade");if(up&&up!==sc){var b=up.querySelectorAll("form.vfy");for(var i=0;i<b.length;i++){if(a.indexOf(b[i])<0)a.push(b[i]);}}return a;}
+var ready=false,ok=false,inited=false,tries=0,ID=__GT_ID__,lastVal=null;
+function fillV(f,o){["lot_number","captcha_output","pass_token","gen_time"].forEach(function(k){var el=f.querySelector('input[name="'+k+'"]');if(el)el.value=(o&&o[k])||"";});}
+function fill(o){lastVal=o||null;getVfs().forEach(function(f){fillV(f,lastVal);});}
 function setTip(msg,color){
   if(!tip)return;
   tip.textContent=msg;tip.className="gt-tip"+(color?" err":"");
@@ -85,14 +85,20 @@ function load(){
   }
 }
 function goVfy(){try{box.scrollIntoView({behavior:"smooth",block:"center"});}catch(err){try{box.scrollIntoView();}catch(e){}}setTimeout(function(){try{var r=box.getBoundingClientRect();if(r.top<0||r.top>innerHeight-100)box.scrollIntoView({block:"center",behavior:"instant"});}catch(e){}},700);}
+window.__vfyW=window.__vfyW||[];
+window.__vfyW.push({box:box,tip:tip,ok:function(){return ok;},apply:function(f){fillV(f,lastVal);},tipfn:setTip,ready:function(){return ready;}});
+function pickW(){var ws=window.__vfyW||[],i;for(i=0;i<ws.length;i++){if(ws[i].ok()&&ws[i].box.offsetParent!==null)return ws[i];}for(i=0;i<ws.length;i++){if(ws[i].ok())return ws[i];}return null;}
+function visW(){var ws=window.__vfyW||[],i;for(i=0;i<ws.length;i++){if(ws[i].box.offsetParent!==null)return ws[i];}return ws[0]||null;}
 function attachGuards(){getVfs().forEach(function(f){if(f.getAttribute("data-vfy")==="1")return;f.setAttribute("data-vfy","1");f.addEventListener("submit",function(e){
-  if(ok)return;e.preventDefault();
+  var w=pickW();if(w){w.apply(f);return;}
+  e.preventDefault();
   setTimeout(function(){try{f.querySelectorAll(".is-loading").forEach(function(b){b.classList.remove("is-loading");});}catch(err){}},0);
   var em=f.querySelector('input[name="email"]');
   if(em&&em.type==="email"&&!em.value.trim()){if(em.reportValidity)em.reportValidity();em.focus();return;}
-  if(!ready){setTip("人机验证还在加载，请稍候");goVfy();return;}
-  setTip("请先完成上方的人机验证再提交","#ff6b6b");
-  goVfy();
+  var vw=visW();if(!vw)return;
+  if(!vw.ready()){vw.tipfn("人机验证还在加载，请稍候");}else{vw.tipfn("请先完成上方的人机验证再提交","#ff6b6b");}
+  try{vw.box.scrollIntoView({behavior:"smooth",block:"center"});}catch(err){try{vw.box.scrollIntoView();}catch(e2){}}
+  setTimeout(function(){try{var r=vw.box.getBoundingClientRect();if(r.top<0||r.top>innerHeight-100)vw.box.scrollIntoView({block:"center",behavior:"instant"});}catch(e3){}},700);
 });});}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",attachGuards);else attachGuards();
 window.addEventListener("online",function(){if(!ready&&!inited){tries=0;setTip("正在加载人机验证…");load();}});

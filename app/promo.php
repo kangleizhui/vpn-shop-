@@ -286,6 +286,16 @@ function aff_create(string $email): ?array
     return null;
 }
 
+/** 推广专属链接（用于对外展示/统计事件标签） */
+function aff_link_url(string $code): string
+{
+    $b = rtrim((string)cfg('site_url'), '/');
+    if ($b === '') {
+        $b = (((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? 'localhost'));
+    }
+    return $b . '/?ref=' . rawurlencode($code);
+}
+
 function aff_cookie_code(): string
 {
     return strtolower(trim((string)($_COOKIE['aff_ref'] ?? '')));
@@ -317,6 +327,8 @@ function aff_maybe_track(string $path = ''): void
                 mb_substr((string)($_SERVER['HTTP_REFERER'] ?? ''), 0, 240),
                 time(), date('Y-m-d'),
             ]);
+        // 同步上报百度统计自定义事件（事件分析 → 类别「推广链接」）
+        if (function_exists('tj_evt')) tj_evt('推广链接', '点击', aff_link_url((string)$aff['code']));
     } catch (Throwable $e) {}
 }
 
