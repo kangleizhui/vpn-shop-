@@ -1230,11 +1230,12 @@ elseif ($path === '/promo') {
             $mw = max(0.0, (float)setting('aff_min_withdraw', '0'));
             $arrow = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg>';
 
-            echo '<section class="sec" style="padding:120px 0 clamp(48px,6vw,80px);border-bottom:1px solid var(--line)"><div class="shell">';
+            echo '<style>.sec.promohero{padding:120px 0 clamp(48px,6vw,80px)}@media(min-width:561px) and (max-width:1100px){.sec.promohero{padding-top:calc(clamp(96px,12vh,180px) + 18px)}}@media(max-width:560px){.sec.promohero{padding-top:calc(max(76px,calc(50svh - 320px)) + 18px)}}</style>';
+            echo '<section class="sec promohero" style="border-bottom:1px solid var(--line)"><div class="shell">';
             echo '<div class="hero-badge" style="margin:0 0 clamp(8px,1.8vw,26px)"><span class="dot"></span><span>推广返佣</span><span class="sep"></span><span class="en">REFERRAL PROGRAM</span></div>';
             echo '<h1 style="margin:0;font-size:clamp(38px,6.4vw,94px);font-weight:300;line-height:1.02;letter-spacing:-.045em;color:#fff">分享给朋友，<br>每单都有<em style="font-family:var(--serif);font-style:italic;font-weight:400;color:#8e8e8e">你的提成</em>。</h1>';
             echo '<p class="hero-serif" style="margin:20px 0 0">Share it. Earn it.</p>';
-            echo '<p class="hero-lede" style="margin:18px 0 0;max-width:580px">把专属推广链接发给朋友、群聊或朋友圈——他们通过链接下单，你就能拿到订单金额的 ' . e($pct($base)) . '% 提成' . ($maxRate > $base ? '，升级后最高 ' . e($pct($maxRate)) . '%' : '') . '。佣金随时提现到支付宝或 USDT。不用囤货，不用售后。</p>';
+            echo '<p class="hero-lede" style="margin:18px 0 0;max-width:580px">把专属推广链接发给朋友、群聊或朋友圈——他们通过链接下单，你就能拿到订单金额 ' . e($pct($base)) . '% 起的提成' . ($maxRate > $base ? '，升级后最高 ' . e($pct($maxRate)) . '%' : '') . '。佣金随时提现到支付宝或 USDT。不用囤货，不用售后。</p>';
             alerts();
             echo '<form method="post" action="/promo" id="join" style="max-width:620px;margin:30px 0 0;scroll-margin-top:110px">' . csrf_field() . '<input type="hidden" name="act" value="enter">';
             echo '<div style="display:flex;gap:10px;flex-wrap:wrap"><input type="email" name="email" required placeholder="输入你的邮箱，一键生成专属推广链接" aria-label="邮箱" style="flex:1;min-width:210px;height:48px">';
