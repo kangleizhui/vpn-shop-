@@ -1315,12 +1315,12 @@ elseif ($path === '/promo') {
         echo '</select></label>';
         echo '<button class="btn sm" type="submit">保存 USDT 收款信息</button></form>';
         $usdtBal = floor(($st['balance'] / aff_usdt_rate()) * 100) / 100;
-        echo '<form method="post" action="/promo" style="margin-top:14px">' . csrf_field() . '<input type="hidden" name="act" value="withdraw"><input type="hidden" name="method" value="usdt">';
+        echo '<form method="post" action="/promo" style="margin-top:14px"' . ($needVWd && $canWd ? ' class="vfy"' : '') . '>' . csrf_field() . '<input type="hidden" name="act" value="withdraw"><input type="hidden" name="method" value="usdt">';
         echo '<label>提现金额（元）<input type="number" name="amount" step="0.01" min="' . e(money($minWd > 0 ? $minWd : 0.01)) . '"' . ($canWd ? ' max="' . e(money($st['balance'])) . '"' : '') . ' placeholder="输入想提现的金额（可提 ¥' . e(money($st['balance'])) . '）" required></label>';
         echo '<p class="muted small" style="margin:0 0 10px">按 1 USDT = ¥' . e(money(aff_usdt_rate())) . ' 折算，当前可提现约 ' . e(money($usdtBal)) . ' USDT（' . e($curChain) . '）。';
         if (!$canWd) echo ' 当前可提现 ¥' . e(money($st['balance'])) . ($minWd > 0 ? '，最低提现 ¥' . e(money($minWd)) : '') . '，暂不能申请提现。';
         echo '</p>';
-        if ($needVWd && $canWd) human_field('wdU', 'withdraw', false);
+        if ($needVWd) { human_hidden_fields(); human_field_shared('wdU', false); }
         echo '<button class="btn" type="submit">申请提现 USDT</button></form>';
         echo '</div>';
 
