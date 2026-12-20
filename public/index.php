@@ -248,7 +248,8 @@ function page_foot(): void {
     }
     echo '<script src="' . tpl_asset_url(tpl_active(), 'theme.js', '/assets/signal.js') . '"></script>';
     echo seo_body_html();
-    echo '<script>(function(){var ts=document.querySelectorAll("main table");for(var i=0;i<ts.length;i++){var rs=ts[i].querySelectorAll("tr"),head=null;for(var j=0;j<rs.length;j++){if(rs[j].querySelector("th")){head=rs[j];break;}}if(!head)continue;var ls=[],cs=head.children;for(var k=0;k<cs.length;k++)ls.push(cs[k].textContent.trim());for(var m=0;m<rs.length;m++){if(rs[m]===head)continue;var tds=rs[m].children;for(var n=0;n<tds.length;n++){if(ls[n])tds[n].setAttribute("data-label",ls[n]);}}}})();</script></body></html>';
+    echo '<script>(function(){var ts=document.querySelectorAll("main table");for(var i=0;i<ts.length;i++){var rs=ts[i].querySelectorAll("tr"),head=null;for(var j=0;j<rs.length;j++){if(rs[j].querySelector("th")){head=rs[j];break;}}if(!head)continue;var ls=[],cs=head.children;for(var k=0;k<cs.length;k++)ls.push(cs[k].textContent.trim());for(var m=0;m<rs.length;m++){if(rs[m]===head)continue;var tds=rs[m].children;for(var n=0;n<tds.length;n++){if(ls[n])tds[n].setAttribute("data-label",ls[n]);}}}})();</script>'
+       . '<script>(function(){var al=document.querySelectorAll("main > .alert");if(!al.length||!location.hash)return;setTimeout(function(){var f=al[0];var r=f.getBoundingClientRect();if(r.top>=0&&r.top<innerHeight-100)return;try{f.scrollIntoView({behavior:"smooth",block:"center"});}catch(e){}setTimeout(function(){try{var r2=f.getBoundingClientRect();if(r2.top<0||r2.top>innerHeight-100)f.scrollIntoView({block:"center",behavior:"instant"});}catch(e){}},600);},450);})();</script></body></html>';
 }
 function alerts(): void {
     foreach (take_flashes() as $f) echo '<div class="alert ' . e($f['t']) . '">' . nl2br(e($f['m'])) . '</div>';
@@ -260,7 +261,8 @@ function page(string $title, callable $body, array $opt = []): void {
     $__p0 = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
     if ($__mc === 'wrap' && preg_match('#^/(query|order/|s/)#', $__p0)) $__mc .= ' sub';
     echo '<main class="' . e($__mc) . '">';
-    alerts(); $body(); echo '</main>';
+    if (empty($opt['no_alerts'])) alerts();
+    $body(); echo '</main>';
     page_foot(); exit;
 }
 
@@ -1141,7 +1143,7 @@ elseif ($path === '/promo') {
                 if (!in_array($uc, aff_usdt_chains(), true)) $uc = 'TRC20';
                 if ($ua !== '' && !preg_match('/^[A-Za-z0-9]{16,64}$/', $ua)) { flash('USDT 地址格式不正确（只填地址，不要带空格或前缀）', 'err'); redirect('/promo#payout'); }
                 db()->prepare("UPDATE affiliates SET usdt_addr=?, usdt_chain=? WHERE id=?")->execute([$ua, $uc, (int)$me['id']]);
-                flash('USDT 收款信息已保存', 'ok');
+                redirect('/promo?saved=usdt#payout');
             } else {
                 $hg = human_check('withdraw');
                 if (empty($hg['ok'])) { flash((string)($hg['msg'] ?? '请先完成人机验证'), 'err'); redirect('/promo#payout'); }
@@ -1220,6 +1222,7 @@ elseif ($path === '/promo') {
         $pct = function (float $v): string { return rtrim(rtrim(money($v), '0'), '.'); };
         if (!$aff) {
             echo '<div class="panel narrow"><h2>推广返佣</h2>';
+            alerts();
             echo '<p class="muted">把推广链接分享给朋友，每成交一单都能拿提成，佣金可提现到支付宝。输入邮箱即可生成或查询专属推广链接。</p>';
             echo '<form method="post" action="/promo">' . csrf_field() . '<input type="hidden" name="act" value="enter">';
             echo '<label>你的邮箱<input type="email" name="email" required placeholder="you@example.com"></label>';
@@ -1268,6 +1271,7 @@ elseif ($path === '/promo') {
         }
 
         echo '<h3 id="payout">收款与提现<span class="muted" id="affEta" style="font-size:12px;font-weight:400;margin-left:8px">约24-48小时内到账</span></h3>';
+        alerts();
         $minWd = max(0.0, (float)setting('aff_min_withdraw', '1'));
         $canWd = ($st['balance'] + 0.001 >= $minWd && $st['balance'] > 0);
         $curChain = (string)($aff['usdt_chain'] ?? 'TRC20');
@@ -1314,6 +1318,7 @@ elseif ($path === '/promo') {
         }
         echo '</select></label>';
         echo '<button class="btn sm" type="submit">保存 USDT 收款信息</button></form>';
+        if (($_GET['saved'] ?? '') === 'usdt') echo '<div id="affSavedU" class="alert ok" style="margin:12px 0 0">USDT 收款信息已保存</div>';
         $usdtBal = floor(($st['balance'] / aff_usdt_rate()) * 100) / 100;
         echo '<form method="post" action="/promo" style="margin-top:14px"' . ($needVWd && $canWd ? ' class="vfy"' : '') . '>' . csrf_field() . '<input type="hidden" name="act" value="withdraw"><input type="hidden" name="method" value="usdt">';
         echo '<label>提现金额（元）<input type="number" name="amount" step="0.01" min="' . e(money($minWd > 0 ? $minWd : 0.01)) . '"' . ($canWd ? ' max="' . e(money($st['balance'])) . '"' : '') . ' placeholder="输入想提现的金额（可提 ¥' . e(money($st['balance'])) . '）" required></label>';
@@ -1332,7 +1337,9 @@ elseif ($path === '/promo') {
            . 'var init="alipay";try{init=localStorage.getItem("affPayout")||init;}catch(e){}'
            . 'var hasA=' . ($hasA ? '1' : '0') . ',hasU=' . ($hasU ? '1' : '0') . ';'
            . 'if(!hasA&&hasU)init="usdt";show(init);'
-           . 'var sv=document.getElementById("affSaved");if(sv){var pa=document.getElementById("ptAlipay");if(pa)pa.click();setTimeout(function(){try{sv.scrollIntoView({behavior:"smooth",block:"center"});}catch(e){}setTimeout(function(){try{var r=sv.getBoundingClientRect();if(r.top<0||r.top>innerHeight-100)sv.scrollIntoView({block:"center",behavior:"instant"});}catch(e){}},600);},60);try{history.replaceState(null,"","/promo#payout");}catch(e){}}'
+           . 'var sy=null;try{sy=sessionStorage.getItem("promoY");sessionStorage.removeItem("promoY");}catch(e){}function restY(){if(sy!==null){try{window.scrollTo({top:parseInt(sy,10)||0,left:0,behavior:"instant"});}catch(e){}}}'
+           . 'var sv=document.getElementById("affSaved")||document.getElementById("affSavedU");if(sv){var pa=document.getElementById(sv.id==="affSavedU"?"ptUsdt":"ptAlipay");if(pa)pa.click();restY();setTimeout(function(){try{sv.scrollIntoView({behavior:"smooth",block:"center"});}catch(e){}setTimeout(function(){try{var r=sv.getBoundingClientRect();if(r.top<0||r.top>innerHeight-100)sv.scrollIntoView({block:"center",behavior:"instant"});}catch(e){}},600);},60);try{history.replaceState(null,"","/promo#payout");}catch(e){}}else{restY();setTimeout(restY,80);setTimeout(restY,320);}'
+           . 'document.addEventListener("submit",function(ev){var f=ev.target;if(f&&f.tagName==="FORM"){try{sessionStorage.setItem("promoY",String(Math.round(window.scrollY)));}catch(e){}}},true);'
            . '})();</script>';
 
         $wds = db()->query("SELECT * FROM aff_withdraws WHERE aff_id=" . (int)$aff['id'] . " ORDER BY id DESC LIMIT 20")->fetchAll();
@@ -1357,7 +1364,7 @@ elseif ($path === '/promo') {
         }
         echo '<script>function affCopy(b){var i=document.getElementById("afflink");i.select();i.setSelectionRange(0,9999);try{navigator.clipboard.writeText(i.value);}catch(e){document.execCommand("copy");}b.innerText="已复制";setTimeout(function(){b.innerText="复制";},1500);}</script>';
         echo '</div>';
-    });
+    }, ['no_alerts' => true]);
 }
 
 elseif ($path === '/query') {
