@@ -1848,8 +1848,10 @@ elseif ($path === '/admin') {
     $todayBase = $snapStart[$today] ?? ($snap[$yday] ?? 0.0);
     // 今日流量 = 快照口径（与趋势图一致）；页面 totalUsed 是折叠后的口径，两者不能混减
     $usedToday = isset($snap[$today]) ? max(0.0, $snap[$today] - $todayBase) : max(0.0, $totalUsed - $todayBase);
-    $revToday = (float)db()->query("SELECT COALESCE(SUM(amount),0) FROM orders WHERE status IN ('paid','provisioned') AND paid_at LIKE " . db()->quote($today . '%'))->fetchColumn();
-    $revTotal = (float)db()->query("SELECT COALESCE(SUM(amount),0) FROM orders WHERE status IN ('paid','provisioned')")->fetchColumn();
+    $revToday = (float)db()->query("SELECT COALESCE(SUM(amount),0) FROM orders WHERE status IN ('paid','provisioned') AND paid_at LIKE " . db()->quote($today . '%'))->fetchColumn()
+        + (float)db()->query("SELECT COALESCE(SUM(price),0) FROM aff_upgrades WHERE status='paid' AND paid_at LIKE " . db()->quote($today . '%'))->fetchColumn();
+    $revTotal = (float)db()->query("SELECT COALESCE(SUM(amount),0) FROM orders WHERE status IN ('paid','provisioned')")->fetchColumn()
+        + (float)db()->query("SELECT COALESCE(SUM(price),0) FROM aff_upgrades WHERE status='paid'")->fetchColumn();
     $ordToday = (int)db()->query("SELECT COUNT(*) FROM orders WHERE status IN ('paid','provisioned') AND paid_at LIKE " . db()->quote($today . '%'))->fetchColumn();
 
     // 近 14 天流量（按累计差值）
@@ -1886,7 +1888,13 @@ elseif ($path === '/admin') {
     }
 
     expire_stale_orders();
-    $recent = db()->query("SELECT * FROM orders ORDER BY id DESC LIMIT 5")->fetchAll();
+    $rcO = db()->query("SELECT * FROM orders ORDER BY id DESC LIMIT 5")->fetchAll();
+    $rcU = db()->query("SELECT u.*, COALESCE(a.email,'') AS email FROM aff_upgrades u LEFT JOIN affiliates a ON a.id=u.aff_id ORDER BY u.id DESC LIMIT 5")->fetchAll();
+    $recent = [];
+    foreach ($rcO as $o) $recent[] = ['k' => 'o', 'ts' => (string)$o['created_at'], 'o' => $o];
+    foreach ($rcU as $u) $recent[] = ['k' => 'u', 'ts' => (string)$u['created_at'], 'u' => $u];
+    usort($recent, function ($x, $y) { return strcmp($y['ts'], $x['ts']); });
+    $recent = array_slice($recent, 0, 5);
 
     page('概览', function () use ($rows, $totalQuota, $totalUsed, $expiring, $abnormal, $usageRate, $nowTs,
             $online, $usedToday, $revToday, $revTotal, $ordToday, $chart, $chartMax, $srvStats, $recent, $today) {
@@ -2000,7 +2008,15 @@ elseif ($path === '/admin') {
 
         echo '<div class="panel dashpanel"><div class="paneltop"><h3>最近订单</h3><a class="muted small" href="/admin/orders">全部</a></div>';
         if (!$recent) echo '<p class="muted small">暂无订单。</p>';
-        foreach ($recent as $o) {
+        foreach ($recent as $it) {
+            if ($it['k'] === 'u') {
+                $u = $it['u'];
+                $ust = ['pending' => ['待付款', 'pending'], 'paid' => ['已支付', 'provisioned'], 'cancelled' => ['已取消', 'failed']][$u['status']] ?? [(string)$u['status'], ''];
+                echo '<div class="ordline"><div><b>' . e((string)$u['email']) . '</b> <span class="pill">提成升级 → ' . e(rtrim(rtrim(money((float)$u['rate']), '0'), '.')) . '%</span><div class="muted small mono">' . e((string)$u['upgrade_no']) . '</div></div>';
+                echo '<div class="srvmeta"><b>¥' . e(money((float)$u['price'])) . '</b><span class="pill ' . e($ust[1]) . '">' . e($ust[0]) . '</span><span class="muted small">' . e(ago_text((string)$u['created_at'])) . '</span><a class="btn xs ghost" href="/admin/promo?aff=' . (int)$u['aff_id'] . '">推广员</a></div></div>';
+                continue;
+            }
+            $o = $it['o'];
             echo '<div class="ordline"><div><b>' . e($o['email']) . '</b><div class="muted small mono">' . e($o['order_no']) . '</div></div>';
             $eh = (int)($o['sub_id'] ?? 0) > 0 ? '/admin/subs/' . (int)$o['sub_id'] . '/edit' : '/admin/orders/' . e((string)$o['order_no']) . '/edit';
             echo '<div class="srvmeta"><b>¥' . e(money((float)$o['amount'])) . '</b><span class="muted small">' . e(ago_text((string)$o['created_at'])) . '</span><a class="btn xs ghost" href="' . $eh . '">编辑</a></div></div>';
