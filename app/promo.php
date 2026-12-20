@@ -147,6 +147,13 @@ function aff_ready(): void
         "CREATE INDEX IF NOT EXISTS idx_aff_wd_aff ON aff_withdraws(aff_id)",
     ] as $sql) { try { $pdo->exec($sql); } catch (Throwable $e) {} }
 
+    // 永久归属表：买家邮箱 -> 推广码（首次绑定后永久有效，不依赖 cookie）
+    try {
+        $pdo->exec(db_driver() === 'mysql'
+            ? "CREATE TABLE IF NOT EXISTS aff_binds (email VARCHAR(190) NOT NULL PRIMARY KEY, code VARCHAR(32) NOT NULL DEFAULT '', created_at DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+            : "CREATE TABLE IF NOT EXISTS aff_binds (email TEXT NOT NULL PRIMARY KEY, code TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)");
+    } catch (Throwable $e) {}
+
     // 版本迁移：affiliates.usdt_addr / usdt_chain，aff_withdraws 的 method / usdt_*
     try {
         if (db_driver() === 'mysql') {
@@ -284,7 +291,7 @@ function aff_cookie_code(): string
     return strtolower(trim((string)($_COOKIE['aff_ref'] ?? '')));
 }
 
-/** 访问带 ?ref=CODE 时记录点击并写 30 天 cookie */
+/** 访问带 ?ref=CODE 时记录点击并写永久 cookie（10 年） */
 function aff_maybe_track(string $path = ''): void
 {
     if (!aff_enabled()) return;
@@ -294,7 +301,7 @@ function aff_maybe_track(string $path = ''): void
     $aff = aff_row_by_code($code);
     if (!$aff) return;
     if (!headers_sent()) {
-        setcookie('aff_ref', (string)$aff['code'], ['expires' => time() + 86400 * 30, 'path' => '/', 'samesite' => 'Lax']);
+        setcookie('aff_ref', (string)$aff['code'], ['expires' => time() + 86400 * 3650, 'path' => '/', 'samesite' => 'Lax']);
         $_COOKIE['aff_ref'] = (string)$aff['code'];
     }
     $ip = login_ip();
@@ -313,15 +320,48 @@ function aff_maybe_track(string $path = ''): void
     } catch (Throwable $e) {}
 }
 
-/** 下单时把 cookie 里的推广码写到订单（自己推自己不返佣） */
+function aff_bind_code_for_email(string $email): string
+{
+    $e = strtolower(trim($email));
+    if ($e === '') return '';
+    try {
+        $st = db()->prepare("SELECT code FROM aff_binds WHERE email=?");
+        $st->execute([$e]);
+        $r = $st->fetch();
+        return $r ? (string)$r['code'] : '';
+    } catch (Throwable $e) { return ''; }
+}
+
+function aff_save_bind(string $email, string $code): void
+{
+    $e = strtolower(trim($email));
+    if ($e === '' || $code === '') return;
+    try {
+        $st = db()->prepare("SELECT email FROM aff_binds WHERE email=?");
+        $st->execute([$e]);
+        if ($st->fetch()) return;
+        db()->prepare("INSERT INTO aff_binds (email,code,created_at) VALUES (?,?,?)")->execute([$e, $code, date('Y-m-d H:i:s')]);
+    } catch (Throwable $e) {}
+}
+
+/** 下单时把推广码写到订单（cookie 优先；没有则按邮箱永久归属；自己推自己不返佣） */
 function aff_bind_order(string $orderNo, string $buyerEmail): void
 {
     if (!aff_enabled()) return;
+    aff_ready();
+    $buyer = strtolower(trim($buyerEmail));
     $code = aff_cookie_code();
-    if ($code === '') return;
-    $aff = aff_row_by_code($code);
-    if (!$aff) return;
-    if (strcasecmp((string)$aff['email'], trim($buyerEmail)) === 0) return;
+    $aff = $code !== '' ? aff_row_by_code($code) : null;
+    if ($aff) {
+        if ($buyer !== '' && strcasecmp((string)$aff['email'], $buyer) === 0) return;
+        if ($buyer !== '') aff_save_bind($buyer, (string)$aff['code']);
+    } else {
+        $bc = aff_bind_code_for_email($buyer);
+        if ($bc === '') return;
+        $aff = aff_row_by_code($bc);
+        if (!$aff) return;
+        if (strcasecmp((string)$aff['email'], $buyer) === 0) return;
+    }
     try {
         db()->prepare("UPDATE orders SET aff_code=? WHERE order_no=?")->execute([(string)$aff['code'], $orderNo]);
     } catch (Throwable $e) {}

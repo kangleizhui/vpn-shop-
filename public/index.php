@@ -1246,7 +1246,7 @@ elseif ($path === '/promo') {
 
             echo '<section class="ghostband"><div class="ghostword" aria-hidden="true">EARN</div><div class="shell"><div class="stats-row">';
             echo '<div class="stat-big rv"><b>' . e($pct($maxRate)) . '%</b><span>最高提成</span></div>';
-            echo '<div class="stat-big rv" style="--d:110ms"><b>30<span style="font-size:.45em;font-weight:400"> 天</span></b><span>下单归属期</span></div>';
+            echo '<div class="stat-big rv" style="--d:110ms"><b>永久</b><span>下单归属期</span></div>';
             echo '<div class="stat-big rv" style="--d:220ms"><b>' . ($mw > 0 ? '¥' . e(money($mw)) : '不限') . '</b><span>起提门槛</span></div>';
             echo '</div></div></section>';
 
@@ -1256,7 +1256,7 @@ elseif ($path === '/promo') {
             echo '<div class="feats">';
             $feats = [
                 ['01', '每单直接分钱', '朋友下单多少，你按订单金额拿 ' . $pct($base) . '% 提成' . ($maxRate > $base ? '，升级后最高 ' . $pct($maxRate) . '%' : '') . '。系统自动结算，不用催、不用报价。'],
-                ['02', '30 天自动归属', '对方点开你的链接即绑定，之后 30 天内下单都算你的单。换个设备、隔几天再买也不会丢。'],
+                ['02', '永久归属', '对方点开你的链接即绑定，之后任何时候下单都算你的单。换个设备、隔几天再买也不会丢。'],
                 ['03', '提现到支付宝 / USDT', ($mw > 0 ? '佣金满 ¥' . money($mw) . ' 随时申请提现' : '佣金随时可申请提现') . '；支付宝约 24-48 小时到账，USDT 5 分钟内到账。'],
             ];
             foreach ($feats as $f) {
@@ -1311,7 +1311,7 @@ elseif ($path === '/promo') {
             echo '<div class="sec-head"><div><div class="sec-index">' . ($pks ? '05' : '04') . ' / FAQ</div><h2 class="sec-title">你可能想问。</h2></div></div>';
             echo '<div style="max-width:760px;border-top:1px solid var(--line)">';
             $faq = [
-                ['怎么算我的推广单？', '对方点开你的专属链接后 30 天内在本站下单，系统自动记为你成交；自己给自己下单不计佣金。'],
+                ['怎么算我的推广单？', '对方点开你的专属链接即永久绑定，之后任何时候在本站下单都自动记为你成交；自己给自己下单不计佣金。'],
                 ['佣金怎么提现？', ($mw > 0 ? '佣金满 ¥' . money($mw) . ' 可申请提现' : '佣金随时可申请提现') . '，支持支付宝和 USDT：支付宝约 24-48 小时到账，USDT 5 分钟内到账。'],
                 ['需要先买套餐吗？', '不需要。推广本身免费，只要有人通过你的链接下单就能赚提成。'],
                 [$maxRate > $base ? '提成能再高吗？' : '提成怎么算？', $maxRate > $base ? '可以。付费升级后提成比例永久提高，最高 ' . $pct($maxRate) . '%。' : '按每笔订单金额的 ' . $pct($base) . '% 计算，自动入账。'],
