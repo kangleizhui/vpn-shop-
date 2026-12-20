@@ -264,10 +264,10 @@ function page_foot(): void {
     echo '<script src="' . tpl_asset_url(tpl_active(), 'theme.js', '/assets/signal.js') . '"></script>';
     echo seo_body_html();
     echo '<script>(function(){var ts=document.querySelectorAll("main table");for(var i=0;i<ts.length;i++){var rs=ts[i].querySelectorAll("tr"),head=null;for(var j=0;j<rs.length;j++){if(rs[j].querySelector("th")){head=rs[j];break;}}if(!head)continue;var ls=[],cs=head.children;for(var k=0;k<cs.length;k++)ls.push(cs[k].textContent.trim());for(var m=0;m<rs.length;m++){if(rs[m]===head)continue;var tds=rs[m].children;for(var n=0;n<tds.length;n++){if(ls[n])tds[n].setAttribute("data-label",ls[n]);}}}})();</script>'
-       . '<script>(function(){var al=document.querySelectorAll("main > .alert");if(!al.length||!location.hash)return;setTimeout(function(){var f=al[0];var r=f.getBoundingClientRect();if(r.top>=0&&r.top<innerHeight-100)return;try{f.scrollIntoView({behavior:"smooth",block:"center"});}catch(e){}setTimeout(function(){try{var r2=f.getBoundingClientRect();if(r2.top<0||r2.top>innerHeight-100)f.scrollIntoView({block:"center",behavior:"instant"});}catch(e){}},600);},450);})();</script></body></html>';
+       . '<script>(function(){var al=document.querySelectorAll("main > .alert[data-flash]");if(!al.length||!location.hash)return;setTimeout(function(){var f=al[0];var r=f.getBoundingClientRect();if(r.top>=0&&r.top<innerHeight-100)return;try{f.scrollIntoView({behavior:"smooth",block:"center"});}catch(e){}setTimeout(function(){try{var r2=f.getBoundingClientRect();if(r2.top<0||r2.top>innerHeight-100)f.scrollIntoView({block:"center",behavior:"instant"});}catch(e){}},600);},450);})();</script></body></html>';
 }
 function alerts(): void {
-    foreach (take_flashes() as $f) echo '<div class="alert ' . e($f['t']) . '">' . nl2br(e($f['m'])) . '</div>';
+    foreach (take_flashes() as $f) echo '<div class="alert ' . e($f['t']) . '" data-flash="1">' . nl2br(e($f['m'])) . '</div>';
 }
 function page(string $title, callable $body, array $opt = []): void {
     page_head($title, $opt); nav($opt);
@@ -3610,8 +3610,30 @@ elseif ($path === '/admin/orders') {
     $qs = http_build_query(array_filter(['q' => $q, 'st' => $st, 'd1' => $d1, 'd2' => $d2], fn($v) => $v !== ''));
 
     page('订单管理', function () use ($rows, $total, $q, $st, $d1, $d2, $qs) {
+        // 提成升级订单（aff_upgrades）也并进同一张订单表
+        $ups = db()->query("SELECT u.*, COALESCE(a.email,'') AS email FROM aff_upgrades u LEFT JOIN affiliates a ON a.id=u.aff_id ORDER BY u.id DESC LIMIT 200")->fetchAll();
+        $upRows = [];
+        foreach ($ups as $u) {
+            if ($q !== '') {
+                $hit = (stripos((string)$u['upgrade_no'], $q) !== false) || (stripos((string)$u['email'], $q) !== false) || (mb_strpos('提成升级', $q) !== false);
+                if (!$hit) continue;
+            }
+            if ($st !== '') {
+                if ($st === 'pending') { if ((string)$u['status'] !== 'pending') continue; }
+                elseif (in_array($st, ['paid', 'provisioned'], true)) { if ((string)$u['status'] !== 'paid') continue; }
+                else { continue; }
+            }
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $d1) && (string)$u['created_at'] < $d1 . ' 00:00:00') continue;
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $d2) && (string)$u['created_at'] > $d2 . ' 23:59:59') continue;
+            $upRows[] = $u;
+        }
+        $items = [];
+        foreach ($rows as $o) $items[] = ['kind' => 'order', 'ts' => (string)$o['created_at'], 'id' => (int)$o['id'], 'o' => $o];
+        foreach ($upRows as $u) $items[] = ['kind' => 'up', 'ts' => (string)$u['created_at'], 'id' => (int)$u['id'], 'u' => $u];
+        usort($items, function ($x, $y) { $c = strcmp($y['ts'], $x['ts']); return $c !== 0 ? $c : ($y['id'] <=> $x['id']); });
+
         echo '<div class="actions" style="justify-content:space-between;align-items:center"><h2 style="margin:0">订单管理</h2>';
-        echo '<span class="muted small">共 ' . (int)$total . ' 条' . ($total > 200 ? '（最新 200 条）' : '') . '</span></div>';
+        echo '<span class="muted small">共 ' . (int)$total . ' 条' . ($upRows ? ' + 提成升级 ' . count($upRows) . ' 条' : '') . ($total > 200 ? '（最新 200 条）' : '') . '</span></div>';
 
         echo '<form method="get" action="/admin/orders" class="panel filterbar">';
         echo '<label>关键词<input type="text" name="q" value="' . e($q) . '" placeholder="订单号 / 邮箱 / 套餐"></label>';
@@ -3625,12 +3647,26 @@ elseif ($path === '/admin/orders') {
         echo '<div class="actions" style="margin:6px 0 0"><button class="btn">筛选</button><a class="btn ghost" href="/admin/orders">重置</a></div>';
         echo '</form>';
 
-        if (!$rows) { echo '<div class="panel"><p class="muted">没有符合条件的订单。</p></div>'; }
+        if (!$items) { echo '<div class="panel"><p class="muted">没有符合条件的订单。</p></div>'; return; }
 
-        if ($rows) {
         echo '<table><tr><th>订单号</th><th>套餐</th><th>地区</th><th>金额</th><th>邮箱</th><th>状态</th><th>最近使用</th><th>时间</th><th>操作</th></tr>';
         $stMap = ['pending' => '待付款', 'paid' => '已付款', 'provisioned' => '已开通', 'failed' => '支付失败', 'expired' => '已失效', 'refunded' => '已退款'];
-        foreach ($rows as $o) {
+        $uStMap = ['pending' => ['待付款', 'pending'], 'paid' => ['已支付', 'provisioned'], 'cancelled' => ['已取消', 'failed']];
+        foreach ($items as $it) {
+            if ($it['kind'] === 'up') {
+                $u = $it['u'];
+                $ust = (string)$u['status'];
+                [$utxt, $ucl] = $uStMap[$ust] ?? [$ust, ''];
+                echo '<tr><td class="mono">' . e((string)$u['upgrade_no']) . '</td>';
+                echo '<td>提成升级 <span class="muted small">→ ' . e(rtrim(rtrim(money((float)$u['rate']), '0'), '.')) . '%</span></td>';
+                echo '<td>—</td><td>¥' . e(money((float)$u['price'])) . '</td><td>' . e((string)$u['email']) . '</td>';
+                echo '<td><span class="tag ' . e($ucl) . '">' . e($utxt) . '</span></td>';
+                echo '<td class="small">—</td>';
+                echo '<td class="small">' . e((string)$u['created_at']) . '</td>';
+                echo '<td><a class="btn xs ghost" href="/admin/promo?aff=' . (int)$u['aff_id'] . '">查看推广员</a></td></tr>';
+                continue;
+            }
+            $o = $it['o'];
             echo '<tr><td class="mono">' . e($o['order_no']) . '</td><td>' . e($o['plan_name']) . '</td>';
             echo '<td>' . e($o['region'] ?? '') . '</td>';
             echo '<td>¥' . e(money((float)$o['amount'])) . '</td><td>' . e($o['email']) . '</td>';
@@ -3666,41 +3702,6 @@ elseif ($path === '/admin/orders') {
             echo '</td></tr>';
         }
         echo '</table>';
-        }
-
-        // 提成升级订单（aff_upgrades）
-        $ups = db()->query("SELECT u.*, COALESCE(a.email,'') AS email FROM aff_upgrades u LEFT JOIN affiliates a ON a.id=u.aff_id ORDER BY u.id DESC LIMIT 200")->fetchAll();
-        $uStMap = ['pending' => '待付款', 'paid' => '已支付', 'cancelled' => '已取消'];
-        $upRows = [];
-        foreach ($ups as $u) {
-            if ($q !== '') {
-                $hit = (stripos((string)$u['upgrade_no'], $q) !== false) || (stripos((string)$u['email'], $q) !== false) || (mb_strpos('提成升级', $q) !== false);
-                if (!$hit) continue;
-            }
-            if ($st !== '') {
-                if ($st === 'pending') { if ((string)$u['status'] !== 'pending') continue; }
-                elseif (in_array($st, ['paid', 'provisioned'], true)) { if ((string)$u['status'] !== 'paid') continue; }
-                else { continue; }
-            }
-            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $d1) && (string)$u['created_at'] < $d1 . ' 00:00:00') continue;
-            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $d2) && (string)$u['created_at'] > $d2 . ' 23:59:59') continue;
-            $upRows[] = $u;
-        }
-        if ($upRows) {
-            echo '<h3 style="margin-top:28px">提成升级订单 <span class="muted small">共 ' . count($upRows) . ' 条</span></h3>';
-            echo '<table><tr><th>升级单号</th><th>类型</th><th>推广员</th><th>目标提成</th><th>金额</th><th>状态</th><th>时间</th><th>操作</th></tr>';
-            foreach ($upRows as $u) {
-                $ust = (string)$u['status'];
-                $ucl = $ust === 'paid' ? 'provisioned' : ($ust === 'cancelled' ? 'failed' : 'pending');
-                echo '<tr><td class="mono">' . e((string)$u['upgrade_no']) . '</td><td>提成升级</td><td>' . e((string)$u['email']) . '</td>';
-                echo '<td>' . e(rtrim(rtrim(money((float)$u['rate']), '0'), '.')) . '%</td>';
-                echo '<td>¥' . e(money((float)$u['price'])) . '</td>';
-                echo '<td><span class="tag ' . e($ucl) . '">' . e($uStMap[$ust] ?? $ust) . '</span></td>';
-                echo '<td class="small">' . e((string)$u['created_at']) . '</td>';
-                echo '<td><a class="btn xs ghost" href="/admin/promo?aff=' . (int)$u['aff_id'] . '">查看推广员</a></td></tr>';
-            }
-            echo '</table>';
-        }
     });
 }
 
