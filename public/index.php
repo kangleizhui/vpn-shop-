@@ -3625,8 +3625,9 @@ elseif ($path === '/admin/orders') {
         echo '<div class="actions" style="margin:6px 0 0"><button class="btn">筛选</button><a class="btn ghost" href="/admin/orders">重置</a></div>';
         echo '</form>';
 
-        if (!$rows) { echo '<div class="panel"><p class="muted">没有符合条件的订单。</p></div>'; return; }
+        if (!$rows) { echo '<div class="panel"><p class="muted">没有符合条件的订单。</p></div>'; }
 
+        if ($rows) {
         echo '<table><tr><th>订单号</th><th>套餐</th><th>地区</th><th>金额</th><th>邮箱</th><th>状态</th><th>最近使用</th><th>时间</th><th>操作</th></tr>';
         $stMap = ['pending' => '待付款', 'paid' => '已付款', 'provisioned' => '已开通', 'failed' => '支付失败', 'expired' => '已失效', 'refunded' => '已退款'];
         foreach ($rows as $o) {
@@ -3665,6 +3666,41 @@ elseif ($path === '/admin/orders') {
             echo '</td></tr>';
         }
         echo '</table>';
+        }
+
+        // 提成升级订单（aff_upgrades）
+        $ups = db()->query("SELECT u.*, COALESCE(a.email,'') AS email FROM aff_upgrades u LEFT JOIN affiliates a ON a.id=u.aff_id ORDER BY u.id DESC LIMIT 200")->fetchAll();
+        $uStMap = ['pending' => '待付款', 'paid' => '已支付', 'cancelled' => '已取消'];
+        $upRows = [];
+        foreach ($ups as $u) {
+            if ($q !== '') {
+                $hit = (stripos((string)$u['upgrade_no'], $q) !== false) || (stripos((string)$u['email'], $q) !== false) || (mb_strpos('提成升级', $q) !== false);
+                if (!$hit) continue;
+            }
+            if ($st !== '') {
+                if ($st === 'pending') { if ((string)$u['status'] !== 'pending') continue; }
+                elseif (in_array($st, ['paid', 'provisioned'], true)) { if ((string)$u['status'] !== 'paid') continue; }
+                else { continue; }
+            }
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $d1) && (string)$u['created_at'] < $d1 . ' 00:00:00') continue;
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $d2) && (string)$u['created_at'] > $d2 . ' 23:59:59') continue;
+            $upRows[] = $u;
+        }
+        if ($upRows) {
+            echo '<h3 style="margin-top:28px">提成升级订单 <span class="muted small">共 ' . count($upRows) . ' 条</span></h3>';
+            echo '<table><tr><th>升级单号</th><th>类型</th><th>推广员</th><th>目标提成</th><th>金额</th><th>状态</th><th>时间</th><th>操作</th></tr>';
+            foreach ($upRows as $u) {
+                $ust = (string)$u['status'];
+                $ucl = $ust === 'paid' ? 'provisioned' : ($ust === 'cancelled' ? 'failed' : 'pending');
+                echo '<tr><td class="mono">' . e((string)$u['upgrade_no']) . '</td><td>提成升级</td><td>' . e((string)$u['email']) . '</td>';
+                echo '<td>' . e(rtrim(rtrim(money((float)$u['rate']), '0'), '.')) . '%</td>';
+                echo '<td>¥' . e(money((float)$u['price'])) . '</td>';
+                echo '<td><span class="tag ' . e($ucl) . '">' . e($uStMap[$ust] ?? $ust) . '</span></td>';
+                echo '<td class="small">' . e((string)$u['created_at']) . '</td>';
+                echo '<td><a class="btn xs ghost" href="/admin/promo?aff=' . (int)$u['aff_id'] . '">查看推广员</a></td></tr>';
+            }
+            echo '</table>';
+        }
     });
 }
 
