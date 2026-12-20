@@ -1136,28 +1136,63 @@ elseif ($path === '/promo') {
         $me = aff_row_by_email($email);
         if (!$me) { unset($_SESSION['aff_email']); redirect('/promo'); }
         if ($act === 'profile') {
-            $acc = mb_substr(trim((string)($_POST['alipay_account'] ?? '')), 0, 120);
-            $nm  = mb_substr(trim((string)($_POST['alipay_name'] ?? '')), 0, 60);
-            db()->prepare("UPDATE affiliates SET alipay_account=?, alipay_name=? WHERE id=?")->execute([$acc, $nm, (int)$me['id']]);
-            if (!empty($_FILES['qr']) && (($_FILES['qr']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE)) {
-                $qr = aff_save_qr($_FILES['qr'], (int)$me['id']);
-                if ($qr !== '') db()->prepare("UPDATE affiliates SET qr_file=? WHERE id=?")->execute([$qr, (int)$me['id']]);
-                else { flash('二维码图片上传失败（仅支持 jpg/png/gif/webp，最大 4MB）', 'err'); redirect('/promo#payout'); }
+            $pf = (string)($_POST['pf'] ?? '');
+            if ($pf === 'usdt') {
+                $ua  = trim((string)($_POST['usdt_addr'] ?? ''));
+                $uc  = trim((string)($_POST['usdt_chain'] ?? 'TRC20'));
+                if (!in_array($uc, aff_usdt_chains(), true)) $uc = 'TRC20';
+                if ($ua !== '' && !preg_match('/^[A-Za-z0-9]{16,64}$/', $ua)) { flash('USDT 地址格式不正确（只填地址，不要带空格或前缀）', 'err'); redirect('/promo#payout'); }
+                db()->prepare("UPDATE affiliates SET usdt_addr=?, usdt_chain=? WHERE id=?")->execute([$ua, $uc, (int)$me['id']]);
+                flash('USDT 收款信息已保存', 'ok');
+            } else {
+                $acc = mb_substr(trim((string)($_POST['alipay_account'] ?? '')), 0, 120);
+                $nm  = mb_substr(trim((string)($_POST['alipay_name'] ?? '')), 0, 60);
+                db()->prepare("UPDATE affiliates SET alipay_account=?, alipay_name=? WHERE id=?")->execute([$acc, $nm, (int)$me['id']]);
+                if (!empty($_FILES['qr']) && (($_FILES['qr']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE)) {
+                    $qr = aff_save_qr($_FILES['qr'], (int)$me['id']);
+                    if ($qr !== '') db()->prepare("UPDATE affiliates SET qr_file=? WHERE id=?")->execute([$qr, (int)$me['id']]);
+                    else { flash('二维码图片上传失败（仅支持 jpg/png/gif/webp，最大 4MB）', 'err'); redirect('/promo#payout'); }
+                }
+                flash('支付宝收款信息已保存', 'ok');
             }
-            flash('收款信息已保存', 'ok');
             redirect('/promo#payout');
         }
         if ($act === 'withdraw') {
             $amt = round((float)($_POST['amount'] ?? 0), 2);
+            $method = (($_POST['method'] ?? 'alipay') === 'usdt') ? 'usdt' : 'alipay';
             $st = aff_stats((int)$me['id']);
             $minWd = max(0.0, (float)setting('aff_min_withdraw', '1'));
-            if (trim((string)$me['alipay_account']) === '') { flash('请先填写并保存支付宝收款账号', 'err'); redirect('/promo#payout'); }
+            if ($method === 'usdt') {
+                if (trim((string)$me['usdt_addr']) === '') { flash('请先填写并保存 USDT 收款地址', 'err'); redirect('/promo#payout'); }
+            } else {
+                if (trim((string)$me['alipay_account']) === '') { flash('请先填写并保存支付宝收款账号', 'err'); redirect('/promo#payout'); }
+            }
             if ($amt <= 0) { flash('请输入正确的提现金额', 'err'); redirect('/promo#payout'); }
             if ($minWd > 0 && $amt < $minWd) { flash('单次提现最低 ¥' . money($minWd), 'err'); redirect('/promo#payout'); }
             if ($amt > $st['balance'] + 0.001) { flash('可提现余额不足（当前 ¥' . money($st['balance']) . '）', 'err'); redirect('/promo#payout'); }
-            db()->prepare("INSERT INTO aff_withdraws (aff_id,email,amount,alipay_account,alipay_name,qr_file,status,created_at) VALUES (?,?,?,?,?,?,'pending',?)")
-                ->execute([(int)$me['id'], $me['email'], $amt, (string)$me['alipay_account'], (string)$me['alipay_name'], (string)$me['qr_file'], now()]);
-            flash('提现申请已提交，等待管理员打款', 'ok');
+            $usdtAmt = $method === 'usdt' ? round($amt / aff_usdt_rate(), 2) : 0;
+            db()->prepare("INSERT INTO aff_withdraws (aff_id,email,amount,alipay_account,alipay_name,qr_file,method,usdt_addr,usdt_chain,usdt_amount,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,'pending',?)")
+                ->execute([(int)$me['id'], $me['email'], $amt,
+                    (string)$me['alipay_account'], (string)$me['alipay_name'], (string)$me['qr_file'],
+                    $method, (string)$me['usdt_addr'], (string)$me['usdt_chain'], $usdtAmt, now()]);
+            $wid = (int)db()->lastInsertId();
+            if ($method === 'usdt' && aff_okx_auto_enabled() && aff_okx_configured()) {
+                $wrow = aff_withdraw_by_id($wid);
+                $ores = $wrow ? aff_okx_withdraw($wrow) : ['ok' => false, 'msg' => '提现单读取失败'];
+                if (!empty($ores['ok'])) {
+                    db()->prepare("UPDATE aff_withdraws SET status='paid', done_at=?, note=? WHERE id=?")
+                        ->execute([now(), '自动提币 wdId=' . (string)($ores['wd_id'] ?? ''), $wid]);
+                    flash('提现成功，已自动提币 ' . money((float)($ores['amt'] ?? $usdtAmt)) . ' USDT 到你的地址（手续费 ' . money((float)($ores['fee'] ?? 0)) . ' USDT）', 'ok');
+                } else {
+                    db()->prepare("UPDATE aff_withdraws SET note=? WHERE id=?")
+                        ->execute(['自动提币失败：' . mb_substr((string)($ores['msg'] ?? ''), 0, 180), $wid]);
+                    flash('提现申请已提交；自动提币未成功（' . mb_substr((string)($ores['msg'] ?? ''), 0, 60) . '），已转人工处理', 'err');
+                }
+            } else {
+                flash($method === 'usdt'
+                    ? ('提现申请已提交：¥' . money($amt) . ' ≈ ' . money($usdtAmt) . ' USDT（' . $me['usdt_chain'] . '），等待管理员打款')
+                    : '提现申请已提交，等待管理员打款', 'ok');
+            }
             redirect('/promo#payout');
         }
         if ($act === 'upgrade') {
@@ -1231,24 +1266,68 @@ elseif ($path === '/promo') {
         }
 
         echo '<h3 id="payout">收款与提现</h3>';
-        echo '<form method="post" action="/promo" enctype="multipart/form-data">' . csrf_field() . '<input type="hidden" name="act" value="profile">';
+        $minWd = max(0.0, (float)setting('aff_min_withdraw', '1'));
+        $canWd = ($st['balance'] + 0.001 >= $minWd && $st['balance'] > 0);
+        $curChain = (string)($aff['usdt_chain'] ?? 'TRC20');
+        if (!in_array($curChain, aff_usdt_chains(), true)) $curChain = 'TRC20';
+        $hasA = trim((string)$aff['alipay_account']) !== '';
+        $hasU = trim((string)($aff['usdt_addr'] ?? '')) !== '';
+
+        echo '<style>.afftabs{display:flex;gap:8px;margin:4px 0 14px}.afftabs .btn{min-width:88px}</style>';
+        echo '<div class="afftabs" role="tablist">';
+        echo '<button type="button" class="btn sm" id="ptAlipay" data-pane="alipay">支付宝</button>';
+        echo '<button type="button" class="btn sm ghost" id="ptUsdt" data-pane="usdt">USDT</button>';
+        echo '</div>';
+        echo '<p class="muted small" style="margin:0 0 10px">最低提现金额 ¥' . e(money(max(0.01, $minWd))) . ' · 请选择提现方式</p>';
+
+        // ===== 支付宝面板 =====
+        echo '<div class="affpane" id="pane-alipay">';
+        echo '<form method="post" action="/promo" enctype="multipart/form-data">' . csrf_field() . '<input type="hidden" name="act" value="profile"><input type="hidden" name="pf" value="alipay">';
         echo '<div class="row2"><label>支付宝账号<input type="text" name="alipay_account" value="' . e((string)$aff['alipay_account']) . '" placeholder="手机号 / 邮箱"></label>';
         echo '<label>收款人姓名<input type="text" name="alipay_name" value="' . e((string)$aff['alipay_name']) . '"></label></div>';
         echo '<label>支付宝收款二维码（选填，jpg/png 不超过 4MB）<input type="file" name="qr" accept="image/*"></label>';
         if (!empty($aff['qr_file'])) {
             echo '<div class="muted small" style="margin:0 0 10px">当前二维码：<a href="/' . e((string)$aff['qr_file']) . '" target="_blank" rel="noopener">查看</a></div>';
         }
-        echo '<button class="btn sm" type="submit">保存收款信息</button></form>';
-
-        $minWd = max(0.0, (float)setting('aff_min_withdraw', '1'));
-        echo '<p class="muted small" style="margin:10px 0 0">最低提现金额 ¥' . e(money(max(0.01, $minWd))) . '</p>';
-        if ($st['balance'] + 0.001 >= $minWd && $st['balance'] > 0) {
-            echo '<form method="post" action="/promo" style="margin-top:14px">' . csrf_field() . '<input type="hidden" name="act" value="withdraw">';
-            echo '<div class="row2"><label>提现金额（元）<input type="number" name="amount" step="0.01" min="' . e(money($minWd)) . '" max="' . e(money($st['balance'])) . '" value="' . e(money($st['balance'])) . '"></label>';
-            echo '<label style="display:flex;align-items:flex-end"><button class="btn" type="submit" style="width:100%">申请提现 ¥' . e(money($st['balance'])) . '</button></label></div></form>';
+        echo '<button class="btn sm" type="submit">保存支付宝收款信息</button></form>';
+        if ($canWd) {
+            echo '<form method="post" action="/promo" style="margin-top:14px">' . csrf_field() . '<input type="hidden" name="act" value="withdraw"><input type="hidden" name="method" value="alipay">';
+            echo '<label>提现金额（元）<input type="number" name="amount" step="0.01" min="' . e(money($minWd)) . '" max="' . e(money($st['balance'])) . '" value="' . e(money($st['balance'])) . '"></label>';
+            echo '<button class="btn" type="submit">申请提现到支付宝（¥' . e(money($st['balance'])) . '）</button></form>';
         } else {
             echo '<p class="muted small" style="margin:14px 0 0">可提现余额不足 ¥' . e(money($minWd)) . '，暂不能申请提现。</p>';
         }
+        echo '</div>';
+
+        // ===== USDT 面板 =====
+        echo '<div class="affpane" id="pane-usdt" style="display:none">';
+        echo '<form method="post" action="/promo">' . csrf_field() . '<input type="hidden" name="act" value="profile"><input type="hidden" name="pf" value="usdt">';
+        echo '<label>USDT 收款地址<input type="text" name="usdt_addr" value="' . e((string)($aff['usdt_addr'] ?? '')) . '" placeholder="TRC20 地址，如 TXXXXXXXX..."></label>';
+        echo '<label>USDT 网络<select name="usdt_chain">';
+        foreach (aff_usdt_chains() as $ch) {
+            echo '<option value="' . e($ch) . '"' . ($curChain === $ch ? ' selected' : '') . '>' . e($ch) . '</option>';
+        }
+        echo '</select></label>';
+        echo '<button class="btn sm" type="submit">保存 USDT 收款信息</button></form>';
+        $usdtBal = round($st['balance'] / aff_usdt_rate(), 2);
+        if ($canWd) {
+            echo '<form method="post" action="/promo" style="margin-top:14px">' . csrf_field() . '<input type="hidden" name="act" value="withdraw"><input type="hidden" name="method" value="usdt">';
+            echo '<label>提现金额（元）<input type="number" name="amount" step="0.01" min="' . e(money($minWd)) . '" max="' . e(money($st['balance'])) . '" value="' . e(money($st['balance'])) . '"></label>';
+            echo '<p class="muted small" style="margin:0 0 10px">按 1 USDT = ¥' . e(money(aff_usdt_rate())) . ' 折算，当前可提现约 ' . e(money($usdtBal)) . ' USDT（' . e($curChain) . '）。</p>';
+            echo '<button class="btn" type="submit">申请提现 USDT（≈' . e(money($usdtBal)) . ' USDT）</button></form>';
+        } else {
+            echo '<p class="muted small" style="margin:14px 0 0">可提现余额不足 ¥' . e(money($minWd)) . '，暂不能申请提现。</p>';
+        }
+        echo '</div>';
+
+        echo '<script>(function(){var btns=document.querySelectorAll("[data-pane]");'
+           . 'var panes={alipay:document.getElementById("pane-alipay"),usdt:document.getElementById("pane-usdt")};'
+           . 'function show(p){Object.keys(panes).forEach(function(k){if(panes[k])panes[k].style.display=(k===p)?"":"none";});'
+           . 'btns.forEach(function(b){var on=b.getAttribute("data-pane")===p;b.classList.toggle("ghost",!on);});try{localStorage.setItem("affPayout",p);}catch(e){}}'
+           . 'btns.forEach(function(b){b.addEventListener("click",function(){show(b.getAttribute("data-pane"));});});'
+           . 'var init="alipay";try{init=localStorage.getItem("affPayout")||init;}catch(e){}'
+           . 'var hasA=' . ($hasA ? '1' : '0') . ',hasU=' . ($hasU ? '1' : '0') . ';'
+           . 'if(!hasA&&hasU)init="usdt";show(init);})();</script>';
 
         $wds = db()->query("SELECT * FROM aff_withdraws WHERE aff_id=" . (int)$aff['id'] . " ORDER BY id DESC LIMIT 20")->fetchAll();
         if ($wds) {
@@ -1256,7 +1335,8 @@ elseif ($path === '/promo') {
             foreach ($wds as $w) {
                 $ws = (string)$w['status'];
                 $wcl = $ws === 'paid' ? 'ok' : ($ws === 'rejected' ? 'bad' : 'warn');
-                echo '<div class="orderitem"><div><b>¥' . e(money((float)$w['amount'])) . '</b> <span class="pill ' . $wcl . '">' . e(aff_withdraw_status_text($ws)) . '</span>';
+                $wm = (($w['method'] ?? 'alipay') === 'usdt') ? ('USDT ' . money((float)($w['usdt_amount'] ?? 0)) . ' · ' . (string)($w['usdt_chain'] ?? '')) : '支付宝';
+                echo '<div class="orderitem"><div><b>¥' . e(money((float)$w['amount'])) . '</b> <span class="muted small">' . e($wm) . '</span> <span class="pill ' . $wcl . '">' . e(aff_withdraw_status_text($ws)) . '</span>';
                 echo '<div class="muted small"><span class="nw">' . e((string)$w['created_at']) . '</span></div></div></div>';
             }
         }
@@ -2954,8 +3034,46 @@ elseif ($path === '/admin/promo') {
             set_setting('aff_default_rate', (string)$dr);
             $mw = max(0, (float)($_POST['aff_min_withdraw'] ?? 1));
             set_setting('aff_min_withdraw', (string)$mw);
+            $ur = (float)($_POST['aff_usdt_rate'] ?? 7.2);
+            if ($ur <= 0) $ur = 7.2;
+            set_setting('aff_usdt_rate', (string)$ur);
             set_setting('aff_packages', trim((string)($_POST['aff_packages'] ?? '')));
-            flash('推广设置已保存', 'ok');
+            set_setting('aff_usdt_auto', isset($_POST['aff_usdt_auto']) ? '1' : '0');
+            if (array_key_exists('aff_okx_key', $_POST)) set_setting('aff_okx_key', trim((string)$_POST['aff_okx_key']));
+            if (!empty($_POST['aff_okx_secret'])) set_setting('aff_okx_secret', secret_encrypt(trim((string)$_POST['aff_okx_secret'])));
+            if (!empty($_POST['aff_okx_pass'])) set_setting('aff_okx_pass', secret_encrypt(trim((string)$_POST['aff_okx_pass'])));
+            $okMsg = '';
+            if (aff_okx_configured()) {
+                $ci = aff_okx_chain_info('TRC20');
+                $okMsg = !empty($ci['ok'])
+                    ? '；OKX 连接正常（' . (string)$ci['chain'] . ' 手续费 ' . money((float)$ci['minFee']) . ' USDT，最低提币 ' . money((float)$ci['minWd']) . ' USDT）'
+                    : '；但 OKX 连接失败：' . (string)($ci['msg'] ?? '未知错误');
+            }
+            flash('推广设置已保存' . $okMsg, $okMsg === '' || str_contains($okMsg, '正常') ? 'ok' : 'err');
+            redirect('/admin/promo');
+        }
+        if ($act === 'okx_test') {
+            if (!aff_okx_configured()) { flash('请先填写 OKX API Key / Secret / Passphrase 并保存', 'err'); redirect('/admin/promo'); }
+            $ci = aff_okx_chain_info('TRC20');
+            flash(!empty($ci['ok'])
+                ? ('OKX 连接成功：' . (string)$ci['chain'] . '，手续费 ' . money((float)$ci['minFee']) . ' USDT，最低提币 ' . money((float)$ci['minWd']) . ' USDT')
+                : ('OKX 连接失败：' . (string)($ci['msg'] ?? '未知错误')), !empty($ci['ok']) ? 'ok' : 'err');
+            redirect('/admin/promo');
+        }
+        if ($act === 'wd_auto') {
+            $id = (int)($_POST['id'] ?? 0);
+            $w = aff_withdraw_by_id($id);
+            if (!$w || ($w['status'] ?? '') !== 'pending') { flash('提现单不存在或已处理', 'err'); redirect('/admin/promo'); }
+            $r = aff_okx_withdraw($w);
+            if (!empty($r['ok'])) {
+                db()->prepare("UPDATE aff_withdraws SET status='paid', done_at=?, note=? WHERE id=?")
+                    ->execute([now(), '自动提币 wdId=' . (string)($r['wd_id'] ?? ''), $id]);
+                flash('已自动提币 ' . money((float)($r['amt'] ?? 0)) . ' USDT（wdId ' . (string)($r['wd_id'] ?? '') . '）', 'ok');
+            } else {
+                db()->prepare("UPDATE aff_withdraws SET note=? WHERE id=?")
+                    ->execute(['自动提币失败：' . mb_substr((string)($r['msg'] ?? ''), 0, 180), $id]);
+                flash('自动提币失败：' . (string)($r['msg'] ?? ''), 'err');
+            }
             redirect('/admin/promo');
         }
         if ($act === 'rate') {
@@ -3008,9 +3126,15 @@ elseif ($path === '/admin/promo') {
                 $ws = (string)$w['status'];
                 $wcl = $ws === 'paid' ? 'ok' : ($ws === 'rejected' ? 'bad' : 'warn');
                 echo '<div class="orderitem" style="display:block"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">';
+                $isU = (($w['method'] ?? 'alipay') === 'usdt');
                 echo '<div><b>¥' . e(money((float)$w['amount'])) . '</b> <span class="pill ' . $wcl . '">' . e(aff_withdraw_status_text($ws)) . '</span>';
-                echo '<div class="muted small">' . e($w['created_at']) . ' · 支付宝 ' . e((string)$w['alipay_account']) . ' ' . e((string)$w['alipay_name']) . '</div>';
-                if (!empty($w['qr_file'])) echo '<div class="small"><a href="/' . e((string)$w['qr_file']) . '" target="_blank" rel="noopener">查看收款码</a></div>';
+                if ($isU) {
+                    echo '<div class="muted small">' . e($w['created_at']) . ' · USDT ' . e(money((float)($w['usdt_amount'] ?? 0))) . ' USDT · ' . e((string)($w['usdt_chain'] ?? '')) . '</div>';
+                    echo '<div class="small mono">' . e((string)($w['usdt_addr'] ?? '')) . '</div>';
+                } else {
+                    echo '<div class="muted small">' . e($w['created_at']) . ' · 支付宝 ' . e((string)$w['alipay_account']) . ' ' . e((string)$w['alipay_name']) . '</div>';
+                    if (!empty($w['qr_file'])) echo '<div class="small"><a href="/' . e((string)$w['qr_file']) . '" target="_blank" rel="noopener">查看收款码</a></div>';
+                }
                 echo '</div><div class="actions" style="align-items:center">';
                 if ($ws === 'pending') {
                     echo '<form method="post" action="/admin/promo" class="inline">' . csrf_field() . '<input type="hidden" name="act" value="wd_paid"><input type="hidden" name="id" value="' . (int)$w['id'] . '"><button class="btn xs">标记已打款</button></form>';
@@ -3063,11 +3187,18 @@ elseif ($path === '/admin/promo') {
         echo '<div class="actions" style="justify-content:space-between;align-items:center;flex-wrap:wrap"><h2 style="margin:0">推广返佣</h2>';
         echo '<span class="muted small">推广员 ' . count($rows) . ' 人 · 总点击 ' . $clicksTotal . ' · 累计佣金 ¥' . money($commTotal) . '</span></div>';
 
-        echo '<details class="fold" id="affset"><summary>推广设置</summary><div class="foldbody">';
+        echo '<div class="panel" id="affset"><h3 style="margin-top:0">推广设置</h3>';
         echo '<form method="post" action="/admin/promo">' . csrf_field() . '<input type="hidden" name="act" value="settings">';
         echo '<label class="row"><input type="checkbox" name="aff_on" value="1"' . (aff_enabled() ? ' checked' : '') . '> 开启推广返佣功能（关闭后前台入口隐藏、不再计新佣金）</label>';
         echo '<div class="row2"><label>默认提成百分比<input type="number" name="aff_default_rate" step="0.1" min="0" max="100" value="' . e($pct(aff_default_rate())) . '">  %</label>';
         echo '<label>最低提现金额（元）<input type="number" name="aff_min_withdraw" step="0.01" min="0" value="' . e((string)(float)setting('aff_min_withdraw', '1')) . '"></label></div>';
+        echo '<label>USDT 提现汇率（1 USDT 折合人民币，如 7.2）<input type="number" name="aff_usdt_rate" step="0.0001" min="0.01" value="' . e((string)aff_usdt_rate()) . '"></label>';
+        echo '<label class="row"><input type="checkbox" name="aff_usdt_auto" value="1"' . (aff_okx_auto_enabled() ? ' checked' : '') . '> 开启 USDT 自动提现（用户申请 USDT 提现时自动通过 OKX 提币，无需人工处理）</label>';
+        echo '<div class="row2"><label>欧易 API Key<input type="text" name="aff_okx_key" value="' . e((string)setting('aff_okx_key', '')) . '" placeholder="OKX 的 API Key"></label>';
+        echo '<label>欧易 Secret Key<input type="password" name="aff_okx_secret" placeholder="' . (setting('aff_okx_secret', '') !== '' ? '已保存，留空不修改' : 'OKX 的 Secret Key') . '"></label></div>';
+        echo '<label>欧易 Passphrase<input type="password" name="aff_okx_pass" placeholder="' . (setting('aff_okx_pass', '') !== '' ? '已保存，留空不修改' : '创建 API Key 时设置的 Passphrase') . '"></label>';
+        $sip = aff_server_ip();
+        echo '<p class="muted small">需在欧易 API 管理里给这个 Key 绑定服务器出口 IP 白名单' . ($sip !== '' ? '（当前服务器出口 IP：' . e($sip) . '，自动检测）' : '') . '并勾选「提现」权限；保存时会自动测试连接。自动提币会扣除链上手续费（TRC20 约 1 USDT），金额不够会自动转人工。</p>';
         echo '<label>付费升级套餐（每行一条：价格:提成%，例如 30:30 表示 ¥30 升级到 30%）<textarea name="aff_packages" rows="3" placeholder="30:30&#10;100:40">' . e((string)setting('aff_packages', "30:30")) . '</textarea></label>';
         echo '<p class="muted small">升级是一次性付费、永久生效；修改只影响之后的新升级。</p>';
         echo '<button class="btn" type="submit">保存推广设置</button></form></div>';
@@ -3075,11 +3206,21 @@ elseif ($path === '/admin/promo') {
         echo '<h3>提现申请（待处理 ' . count($wds) . '）</h3>';
         if (!$wds) echo '<div class="panel"><p class="muted">暂无待处理的提现申请。</p></div>';
         if ($wds) {
-            echo '<table><tr><th>ID</th><th>推广员</th><th>金额</th><th>支付宝账号</th><th>姓名</th><th>收款码</th><th>时间</th><th>操作</th></tr>';
+            echo '<table><tr><th>ID</th><th>推广员</th><th>金额</th><th>方式</th><th>收款信息</th><th>时间</th><th>操作</th></tr>';
             foreach ($wds as $w) {
-                echo '<tr><td>' . (int)$w['id'] . '</td><td>' . e((string)$w['email']) . '</td><td>¥' . e(money((float)$w['amount'])) . '</td><td>' . e((string)$w['alipay_account']) . '</td><td>' . e((string)$w['alipay_name']) . '</td>';
-                echo '<td>' . (!empty($w['qr_file']) ? '<a href="/' . e((string)$w['qr_file']) . '" target="_blank" rel="noopener">查看</a>' : '<span class="muted">未上传</span>') . '</td>';
-                echo '<td class="small">' . e((string)$w['created_at']) . '</td><td>';
+                $isU = (($w['method'] ?? 'alipay') === 'usdt');
+                echo '<tr><td>' . (int)$w['id'] . '</td><td>' . e((string)$w['email']) . '</td><td>¥' . e(money((float)$w['amount'])) . '</td>';
+                echo '<td>' . ($isU ? '<span class="tag">USDT</span>' : '<span class="tag">支付宝</span>') . '</td><td>';
+                if ($isU) {
+                    echo '<span class="mono small">' . e((string)($w['usdt_addr'] ?? '')) . '</span> <span class="pill">' . e((string)($w['usdt_chain'] ?? '')) . '</span> <div class="small">应付 ' . e(money((float)($w['usdt_amount'] ?? 0))) . ' USDT</div>';
+                } else {
+                    echo e((string)$w['alipay_account']) . ' ' . e((string)$w['alipay_name']);
+                    if (!empty($w['qr_file'])) echo ' <a href="/' . e((string)$w['qr_file']) . '" target="_blank" rel="noopener">收款码</a>';
+                }
+                echo '</td><td class="small">' . e((string)$w['created_at']) . ((string)($w['note'] ?? '') !== '' ? '<div class="small muted">' . e(mb_substr((string)$w['note'], 0, 60)) . '</div>' : '') . '</td><td>';
+                if ($isU && aff_okx_configured()) {
+                    echo '<form method="post" action="/admin/promo" class="inline">' . csrf_field() . '<input type="hidden" name="act" value="wd_auto"><input type="hidden" name="id" value="' . (int)$w['id'] . '"><button class="btn xs">自动提币</button></form> ';
+                }
                 echo '<form method="post" action="/admin/promo" class="inline">' . csrf_field() . '<input type="hidden" name="act" value="wd_paid"><input type="hidden" name="id" value="' . (int)$w['id'] . '"><button class="btn xs">已打款</button></form> ';
                 echo '<form method="post" action="/admin/promo" class="inline" data-confirm="拒绝这笔提现？">' . csrf_field() . '<input type="hidden" name="act" value="wd_reject"><input type="hidden" name="id" value="' . (int)$w['id'] . '"><button class="btn xs danger">拒绝</button></form>';
                 echo '</td></tr>';
@@ -3089,11 +3230,13 @@ elseif ($path === '/admin/promo') {
 
         $allWds = db()->query("SELECT * FROM aff_withdraws ORDER BY id DESC LIMIT 50")->fetchAll();
         if ($allWds) {
-            echo '<details class="fold"><summary>全部提现记录（最近 50 条）</summary><div class="foldbody"><table><tr><th>ID</th><th>推广员</th><th>金额</th><th>支付宝账号</th><th>状态</th><th>时间</th><th>处理时间</th></tr>';
+            echo '<details class="fold"><summary>全部提现记录（最近 50 条）</summary><div class="foldbody"><table><tr><th>ID</th><th>推广员</th><th>金额</th><th>方式/收款信息</th><th>状态</th><th>时间</th><th>处理时间</th></tr>';
             foreach ($allWds as $w) {
                 $ws = (string)$w['status'];
                 $wcl = $ws === 'paid' ? 'ok' : ($ws === 'rejected' ? 'bad' : 'warn');
-                echo '<tr><td>' . (int)$w['id'] . '</td><td>' . e((string)$w['email']) . '</td><td>¥' . e(money((float)$w['amount'])) . '</td><td>' . e((string)$w['alipay_account']) . '</td><td><span class="pill ' . $wcl . '">' . e(aff_withdraw_status_text($ws)) . '</span></td><td class="small">' . e((string)$w['created_at']) . '</td><td class="small">' . e((string)$w['done_at']) . '</td></tr>';
+                $isU = (($w['method'] ?? 'alipay') === 'usdt');
+                $recv = $isU ? ('USDT ' . money((float)($w['usdt_amount'] ?? 0)) . ' → ' . (string)($w['usdt_addr'] ?? '') . ' (' . (string)($w['usdt_chain'] ?? '') . ')') : ((string)$w['alipay_account'] . ' ' . (string)$w['alipay_name']);
+                echo '<tr><td>' . (int)$w['id'] . '</td><td>' . e((string)$w['email']) . '</td><td>¥' . e(money((float)$w['amount'])) . '</td><td class="small">' . ($isU ? '<span class="tag">USDT</span> ' : '<span class="tag">支付宝</span> ') . e($recv) . '</td><td><span class="pill ' . $wcl . '">' . e(aff_withdraw_status_text($ws)) . '</span></td><td class="small">' . e((string)$w['created_at']) . '</td><td class="small">' . e((string)$w['done_at']) . '</td></tr>';
             }
             echo '</table></div></details>';
         }

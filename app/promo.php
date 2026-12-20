@@ -147,6 +147,25 @@ function aff_ready(): void
         "CREATE INDEX IF NOT EXISTS idx_aff_wd_aff ON aff_withdraws(aff_id)",
     ] as $sql) { try { $pdo->exec($sql); } catch (Throwable $e) {} }
 
+    // 版本迁移：affiliates.usdt_addr / usdt_chain，aff_withdraws 的 method / usdt_*
+    try {
+        if (db_driver() === 'mysql') {
+            $acols = $pdo->query("SHOW COLUMNS FROM affiliates")->fetchAll(PDO::FETCH_COLUMN);
+            $wcols = $pdo->query("SHOW COLUMNS FROM aff_withdraws")->fetchAll(PDO::FETCH_COLUMN);
+        } else {
+            $acols = array_column($pdo->query("PRAGMA table_info(affiliates)")->fetchAll(), 'name');
+            $wcols = array_column($pdo->query("PRAGMA table_info(aff_withdraws)")->fetchAll(), 'name');
+        }
+        $vdef = db_driver() === 'mysql' ? "VARCHAR(64) NOT NULL DEFAULT ''" : "TEXT NOT NULL DEFAULT ''";
+        $fdef = db_driver() === 'mysql' ? "DOUBLE NOT NULL DEFAULT 0" : "REAL NOT NULL DEFAULT 0";
+        foreach (['usdt_addr' => [$acols, $vdef], 'usdt_chain' => [$acols, $vdef]] as $c => $m) {
+            if (!in_array($c, $m[0], true)) $pdo->exec("ALTER TABLE affiliates ADD COLUMN $c {$m[1]}");
+        }
+        foreach (['method' => [$wcols, $vdef], 'usdt_addr' => [$wcols, $vdef], 'usdt_chain' => [$wcols, $vdef], 'usdt_amount' => [$wcols, $fdef]] as $c => $m) {
+            if (!in_array($c, $m[0], true)) $pdo->exec("ALTER TABLE aff_withdraws ADD COLUMN $c {$m[1]}");
+        }
+    } catch (Throwable $e) {}
+
     // orders.aff_code：下单时带上的推广码
     try {
         if (db_driver() === 'mysql') {
@@ -174,6 +193,19 @@ function aff_default_rate(): float
 }
 
 /** 升级套餐：设置项 aff_packages，每行「价格:提成%」，如 30:30 */
+/** 提现汇率：1 USDT 折合多少人民币 */
+function aff_usdt_rate(): float
+{
+    $r = (float)setting('aff_usdt_rate', '7.2');
+    if ($r <= 0) $r = 7.2;
+    return $r;
+}
+
+function aff_usdt_chains(): array
+{
+    return ['TRC20', 'ERC20', 'BSC', 'Polygon'];
+}
+
 function aff_packages(): array
 {
     $raw = trim((string)setting('aff_packages', "30:30"));
@@ -412,4 +444,149 @@ function aff_upgrade_status_text(string $s): string
 function aff_withdraw_status_text(string $s): string
 {
     return ['pending' => '待处理', 'paid' => '已打款', 'rejected' => '已拒绝'][$s] ?? $s;
+}
+
+/* ================= OKX 自动提币（USDT） ================= */
+
+function aff_okx_configured(): bool
+{
+    return trim((string)setting('aff_okx_key', '')) !== ''
+        && trim((string)setting('aff_okx_secret', '')) !== ''
+        && trim((string)setting('aff_okx_pass', '')) !== '';
+}
+
+function aff_okx_auto_enabled(): bool
+{
+    return setting('aff_usdt_auto', '0') === '1';
+}
+
+function aff_withdraw_by_id(int $id): ?array
+{
+    aff_ready();
+    $st = db()->prepare("SELECT * FROM aff_withdraws WHERE id=?");
+    $st->execute([$id]);
+    $r = $st->fetch();
+    return $r ?: null;
+}
+
+/** 调 OKX v5 接口：$body 为数组（POST）或 null（GET），$qs 为已编码的查询串 */
+function aff_okx_request(string $method, string $path, ?array $body = null, string $qs = ''): array
+{
+    $key = trim((string)setting('aff_okx_key', ''));
+    $secret = secret_decrypt((string)setting('aff_okx_secret', ''));
+    $pass = secret_decrypt((string)setting('aff_okx_pass', ''));
+    if ($key === '' || $secret === '' || $pass === '') return ['ok' => false, 'msg' => 'OKX API 未配置'];
+    $ms = (int)round(microtime(true) * 1000);
+    $ts = gmdate('Y-m-d\TH:i:s', (int)($ms / 1000)) . '.' . sprintf('%03d', $ms % 1000) . 'Z';
+    $bodyStr = $body === null ? '' : (string)json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $reqPath = $path . ($qs !== '' ? '?' . $qs : '');
+    $pre = $ts . strtoupper($method) . $reqPath . $bodyStr;
+    $sign = base64_encode(hash_hmac('sha256', $pre, $secret, true));
+    $ch = curl_init('https://www.okx.com' . $reqPath);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 25,
+        CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_CUSTOMREQUEST => strtoupper($method),
+        CURLOPT_HTTPHEADER => [
+            'OK-ACCESS-KEY: ' . $key,
+            'OK-ACCESS-SIGN: ' . $sign,
+            'OK-ACCESS-TIMESTAMP: ' . $ts,
+            'OK-ACCESS-PASSPHRASE: ' . $pass,
+            'Content-Type: application/json',
+        ],
+    ]);
+    if ($bodyStr !== '') curl_setopt($ch, CURLOPT_POSTFIELDS, $bodyStr);
+    $raw = curl_exec($ch);
+    $err = (string)curl_error($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($raw === false) return ['ok' => false, 'msg' => 'OKX 请求失败：' . $err];
+    $j = json_decode((string)$raw, true);
+    if (!is_array($j)) return ['ok' => false, 'msg' => 'OKX 返回异常（HTTP ' . $code . '）'];
+    if ((string)($j['code'] ?? '') !== '0') {
+        return ['ok' => false, 'msg' => 'OKX 错误 ' . (string)($j['code'] ?? '') . '：' . (string)($j['msg'] ?? '')];
+    }
+    return ['ok' => true, 'data' => $j['data'] ?? []];
+}
+
+/** 查 USDT 在指定网络上的真实链名、手续费、最小提币量 */
+function aff_okx_chain_info(string $ourChain): array
+{
+    $r = aff_okx_request('GET', '/api/v5/asset/currencies', null, 'ccy=USDT');
+    if (empty($r['ok'])) return ['ok' => false, 'msg' => (string)($r['msg'] ?? 'OKX 查询失败')];
+    $want = [
+        'TRC20'   => ['TRC20', 'TRON'],
+        'ERC20'   => ['ERC20'],
+        'BSC'     => ['BSC', 'BEP20'],
+        'Polygon' => ['POLYGON', 'MATIC'],
+    ][$ourChain] ?? [strtoupper($ourChain)];
+    foreach (($r['data'] ?? []) as $row) {
+        $ch = strtoupper((string)($row['chain'] ?? ''));
+        foreach ($want as $w) {
+            if ($w !== '' && str_contains($ch, $w)) {
+                if (isset($row['canWd']) && $row['canWd'] === false) continue 2;
+                return [
+                    'ok' => true,
+                    'chain' => (string)$row['chain'],
+                    'minFee' => (float)($row['minFee'] ?? 0),
+                    'minWd' => (float)($row['minWd'] ?? 0),
+                ];
+            }
+        }
+    }
+    return ['ok' => false, 'msg' => 'OKX 不支持该网络：' . $ourChain];
+}
+
+/** 用 OKX API 给提现单的 USDT 地址自动提币 */
+function aff_okx_withdraw(array $w): array
+{
+    if (!aff_okx_configured()) return ['ok' => false, 'msg' => 'OKX API 未配置'];
+    $addr = trim((string)($w['usdt_addr'] ?? ''));
+    $chain = (string)($w['usdt_chain'] ?? 'TRC20');
+    $usdt = (float)($w['usdt_amount'] ?? 0);
+    if ($addr === '') return ['ok' => false, 'msg' => '收款地址为空'];
+    if ($usdt <= 0) return ['ok' => false, 'msg' => 'USDT 金额无效'];
+    $ci = aff_okx_chain_info($chain);
+    if (empty($ci['ok'])) return ['ok' => false, 'msg' => (string)($ci['msg'] ?? 'OKX 查询失败')];
+    $fee = (float)$ci['minFee'];
+    $minWd = (float)$ci['minWd'];
+    $amt = round($usdt - $fee, 2);
+    if ($amt <= 0 || ($minWd > 0 && $amt < $minWd)) {
+        return ['ok' => false, 'msg' => '提现金额不足：手续费 ' . money($fee) . ' USDT，最低提币 ' . money($minWd) . ' USDT'];
+    }
+    $r = aff_okx_request('POST', '/api/v5/asset/withdrawal', [
+        'ccy' => 'USDT',
+        'amt' => (string)$amt,
+        'dest' => '4',
+        'toAddr' => $addr,
+        'chain' => (string)$ci['chain'],
+        'fee' => (string)$fee,
+        'clientId' => 'aff' . (int)$w['id'] . substr(md5((string)$w['id'] . '|' . (string)$w['created_at']), 0, 10),
+    ]);
+    if (empty($r['ok'])) return ['ok' => false, 'msg' => (string)($r['msg'] ?? 'OKX 提币失败')];
+    $d = $r['data'][0] ?? [];
+    return ['ok' => true, 'wd_id' => (string)($d['wdId'] ?? ''), 'amt' => (string)($d['amt'] ?? $amt), 'fee' => $fee];
+}
+
+/** 当前服务器出口 IP（缓存 24h，用于提示欧易 API 白名单）——不要把固定 IP 写进源码 */
+function aff_server_ip(): string
+{
+    $f = DATA_DIR . '/server_ip.txt';
+    if (is_file($f) && time() - filemtime($f) < 86400) {
+        $ip = trim((string)@file_get_contents($f));
+        if (filter_var($ip, FILTER_VALIDATE_IP)) return $ip;
+    }
+    $ip = '';
+    $ch = curl_init('https://api.ipify.org');
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 3, CURLOPT_CONNECTTIMEOUT => 2]);
+    $r = curl_exec($ch);
+    curl_close($ch);
+    if (is_string($r)) $ip = trim($r);
+    if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+        $ip = (string)($_SERVER['SERVER_ADDR'] ?? '');
+        if (!filter_var($ip, FILTER_VALIDATE_IP)) return '';
+    }
+    @file_put_contents($f, $ip);
+    return $ip;
 }
