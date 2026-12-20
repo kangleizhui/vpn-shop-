@@ -713,3 +713,7 @@ main.pj-enter{animation:pjIn .4s cubic-bezier(.2,.8,.2,1) both}
   main.wrap.sub{padding-top:82px;padding-bottom:48px}
   main.wrap.sub .panel{padding:22px 18px}
 }
+
+/* 通用锚点让位：任何带 id 的锚点滚动时都避开固定顶栏（#plans 等已有更具体的规则） */
+[id]{scroll-margin-top:88px}
+@media(max-width:900px){[id]{scroll-margin-top:76px}}

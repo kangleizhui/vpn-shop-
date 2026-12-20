@@ -1233,7 +1233,7 @@ elseif ($path === '/promo') {
             $arrow = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg>';
 
             echo '<style>.sec.promohero{padding:120px 0 clamp(48px,6vw,80px)}@media(min-width:561px) and (max-width:1100px){.sec.promohero{padding-top:calc(clamp(96px,12vh,180px) + 18px)}}@media(max-width:560px){.sec.promohero{padding-top:calc(max(76px,calc(50svh - 320px)) + 18px)}}</style>';
-            echo '<section class="sec promohero" style="border-bottom:1px solid var(--line)"><div class="shell">';
+            echo '<section class="sec promohero" id="promoTop" style="border-bottom:1px solid var(--line)"><div class="shell">';
             echo '<div class="hero-badge" style="margin:0 0 clamp(8px,1.8vw,26px)"><span class="dot"></span><span>推广返佣</span><span class="sep"></span><span class="en">REFERRAL PROGRAM</span></div>';
             echo '<h1 style="margin:0;font-size:clamp(38px,6.4vw,94px);font-weight:300;line-height:1.02;letter-spacing:-.045em;color:#fff">分享给朋友，<br>每单都有<em style="font-family:var(--serif);font-style:italic;font-weight:400;color:#8e8e8e">你的提成</em>。</h1>';
             echo '<p class="hero-serif" style="margin:20px 0 0">Share it. Earn it.</p>';
@@ -1328,7 +1328,7 @@ elseif ($path === '/promo') {
             echo '<p class="serif rv">Start earning.</p>';
             echo '<h2 class="rv" style="--d:80ms">把链接发出去，<br>剩下交给系统。</h2>';
             echo '<p class="rv" style="--d:150ms">输入邮箱就能拿到专属推广链接，有人下单就有佣金。</p>';
-            echo '<div class="hero-actions rv" style="--d:200ms;justify-content:center"><a class="btn" href="#join">生成我的推广链接' . $arrow . '</a><a class="btn ghost" href="/">看看套餐</a></div>';
+            echo '<div class="hero-actions rv" style="--d:200ms;justify-content:center"><a class="btn" href="#promoTop">生成我的推广链接' . $arrow . '</a><a class="btn ghost" href="/">看看套餐</a></div>';
             echo '</div></section>';
             return;
         }
