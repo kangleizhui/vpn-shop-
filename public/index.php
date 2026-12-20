@@ -1127,6 +1127,8 @@ elseif ($path === '/promo') {
             if (!is_admin() && !rate_hit('aff:' . login_ip(), 20, 10)) { flash('操作太频繁，请稍后再试', 'err'); redirect('/promo'); }
             $e = strtolower(trim((string)($_POST['email'] ?? '')));
             if (!filter_var($e, FILTER_VALIDATE_EMAIL)) { flash('邮箱格式不正确', 'err'); redirect('/promo'); }
+            $hgp = human_check('promo');
+            if (empty($hgp['ok'])) { flash((string)($hgp['msg'] ?? '请先完成人机验证'), 'err'); redirect('/promo'); }
             $row = aff_create($e);
             if (!$row) { flash('生成失败，请稍后重试', 'err'); redirect('/promo'); }
             $_SESSION['aff_email'] = $e;
@@ -1221,13 +1223,110 @@ elseif ($path === '/promo') {
     page('推广返佣', function () use ($aff) {
         $pct = function (float $v): string { return rtrim(rtrim(money($v), '0'), '.'); };
         if (!$aff) {
-            echo '<div class="panel narrow"><h2>推广返佣</h2>';
+            $base = aff_default_rate();
+            $pks = aff_packages();
+            $maxRate = $base;
+            foreach ($pks as $pk) { if ((float)$pk['rate'] > $maxRate) $maxRate = (float)$pk['rate']; }
+            $mw = max(0.0, (float)setting('aff_min_withdraw', '0'));
+            $arrow = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg>';
+
+            echo '<section class="sec" style="padding:120px 0 clamp(48px,6vw,80px);border-bottom:1px solid var(--line)"><div class="shell">';
+            echo '<div class="hero-badge" style="margin:0 0 clamp(8px,1.8vw,26px)"><span class="dot"></span><span>推广返佣</span><span class="sep"></span><span class="en">REFERRAL PROGRAM</span></div>';
+            echo '<h1 style="margin:0;font-size:clamp(38px,6.4vw,94px);font-weight:300;line-height:1.02;letter-spacing:-.045em;color:#fff">分享给朋友，<br>每单都有<em style="font-family:var(--serif);font-style:italic;font-weight:400;color:#8e8e8e">你的提成</em>。</h1>';
+            echo '<p class="hero-serif" style="margin:20px 0 0">Share it. Earn it.</p>';
+            echo '<p class="hero-lede" style="margin:18px 0 0;max-width:580px">把专属推广链接发给朋友、群聊或朋友圈——他们通过链接下单，你就能拿到订单金额的 ' . e($pct($base)) . '% 提成' . ($maxRate > $base ? '，升级后最高 ' . e($pct($maxRate)) . '%' : '') . '。佣金随时提现到支付宝或 USDT。不用囤货，不用售后。</p>';
             alerts();
-            echo '<p class="muted">把推广链接分享给朋友，每成交一单都能拿提成，佣金可提现到支付宝。输入邮箱即可生成或查询专属推广链接。</p>';
-            echo '<form method="post" action="/promo">' . csrf_field() . '<input type="hidden" name="act" value="enter">';
-            echo '<label>你的邮箱<input type="email" name="email" required placeholder="you@example.com"></label>';
-            echo '<button class="btn wide" type="submit">生成或查询推广链接</button></form>';
-            echo '<p class="muted small" style="margin-top:14px">默认每单成交提成 ' . e($pct(aff_default_rate())) . '%，可付费升级到更高比例。</p></div>';
+            echo '<form method="post" action="/promo" id="join" style="max-width:620px;margin:30px 0 0;scroll-margin-top:110px">' . csrf_field() . '<input type="hidden" name="act" value="enter">';
+            echo '<div style="display:flex;gap:10px;flex-wrap:wrap"><input type="email" name="email" required placeholder="输入你的邮箱，一键生成专属推广链接" aria-label="邮箱" style="flex:1;min-width:210px;height:48px">';
+            echo '<button class="btn" type="submit" style="height:48px;padding:0 22px">一键生成/查询推广链接' . $arrow . '</button></div>';
+            human_field('affEnter', 'promo');
+            echo '</form>';
+            echo '<p class="muted small" style="margin:14px 0 0">已有推广链接？输入同一邮箱直接进入推广中心查看佣金与提现。</p>';
+            echo '</div></section>';
+
+            echo '<section class="ghostband"><div class="ghostword" aria-hidden="true">EARN</div><div class="shell"><div class="stats-row">';
+            echo '<div class="stat-big rv"><b>' . e($pct($maxRate)) . '%</b><span>最高提成</span></div>';
+            echo '<div class="stat-big rv" style="--d:110ms"><b>30<span style="font-size:.45em;font-weight:400"> 天</span></b><span>下单归属期</span></div>';
+            echo '<div class="stat-big rv" style="--d:220ms"><b>' . ($mw > 0 ? '¥' . e(money($mw)) : '不限') . '</b><span>起提门槛</span></div>';
+            echo '</div></div></section>';
+
+            echo '<section class="sec"><div class="shell">';
+            echo '<div class="sec-head"><div><div class="sec-index">01 / Why</div><h2 class="sec-title">把一次分享，<em>变成</em>持续收益。</h2></div>';
+            echo '<p class="sec-note">不压货、不售后、不垫资。只做一件事：把链接发出去。</p></div>';
+            echo '<div class="feats">';
+            $feats = [
+                ['01', '每单直接分钱', '朋友下单多少，你按订单金额拿 ' . $pct($base) . '% 提成' . ($maxRate > $base ? '，升级后最高 ' . $pct($maxRate) . '%' : '') . '。系统自动结算，不用催、不用报价。'],
+                ['02', '30 天自动归属', '对方点开你的链接即绑定，之后 30 天内下单都算你的单。换个设备、隔几天再买也不会丢。'],
+                ['03', '提现到支付宝 / USDT', ($mw > 0 ? '佣金满 ¥' . money($mw) . ' 随时申请提现' : '佣金随时可申请提现') . '；支付宝约 24-48 小时到账，USDT 5 分钟内到账。'],
+            ];
+            foreach ($feats as $f) {
+                echo '<div class="feat rv"><span class="n">' . $f[0] . '</span><h3>' . e($f[1]) . '</h3><p>' . e($f[2]) . '</p></div>';
+            }
+            echo '</div></div></section>';
+
+            $ex = db()->query("SELECT name,price FROM plans WHERE enabled=1 AND kind='normal' AND price>=5 ORDER BY price LIMIT 3")->fetchAll();
+            if ($ex) {
+                echo '<section class="sec" style="padding-top:0"><div class="shell">';
+                echo '<div class="sec-head"><div><div class="sec-index">02 / Numbers</div><h2 class="sec-title">卖一单，<em>能赚</em>多少？</h2></div>';
+                echo '<p class="sec-note">按当前在售套餐价格实时计算。</p></div>';
+                echo '<div style="border-top:1px solid var(--line)">';
+                foreach ($ex as $p) {
+                    $pv = (float)$p['price'];
+                    echo '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:22px 0;border-bottom:1px solid var(--line-soft)">';
+                    echo '<div style="min-width:0"><span style="font-size:18px;font-weight:400;color:#f0f0f0">' . e((string)$p['name']) . '</span><span class="muted small" style="margin-left:10px">售价 ¥' . e(money($pv)) . '</span></div>';
+                    echo '<div style="font-family:var(--mono);font-size:13px;color:#d8d8d8;white-space:nowrap">' . e($pct($base)) . '% → <b style="color:#fff;font-weight:500">¥' . e(money(round($pv * $base / 100, 2))) . '</b>' . ($maxRate > $base ? '<span class="muted" style="margin:0 8px">/</span>' . e($pct($maxRate)) . '% → <b style="color:#fff;font-weight:500">¥' . e(money(round($pv * $maxRate / 100, 2))) . '</b>' : '') . '</div></div>';
+                }
+                echo '</div>';
+                $first = (float)$ex[0]['price'];
+                echo '<p class="hero-serif" style="margin:30px 0 0">10 单 = ¥' . e(money(round($first * $base / 100 * 10, 2))) . '。</p>';
+                echo '<p class="muted small" style="margin:10px 0 0">按默认 ' . e($pct($base)) . '% 提成、每单 ¥' . e(money($first)) . ' 计算。朋友买得越多，你赚得越多。</p>';
+                echo '</div></section>';
+            }
+
+            echo '<section class="sec" style="padding-top:0"><div class="shell">';
+            echo '<div class="sec-head"><div><div class="sec-index">03 / How it works</div><h2 class="sec-title">三步，<em>开始</em>赚。</h2></div></div>';
+            echo '<div class="steps">';
+            $steps = [
+                ['01', '生成链接', '在上面输入邮箱，立即得到专属推广链接。'],
+                ['02', '分享出去', '发给朋友、群聊、朋友圈或社交平台，对方点开即绑定。'],
+                ['03', '坐等入账', '对方下单后佣金自动入账，进入推广中心随时提现。'],
+            ];
+            foreach ($steps as $stx) {
+                echo '<div class="step rv"><span class="n">' . $stx[0] . '</span><h3>' . e($stx[1]) . '</h3><p>' . e($stx[2]) . '</p></div>';
+            }
+            echo '</div></div></section>';
+
+            if ($pks) {
+                echo '<section class="sec" style="padding-top:0"><div class="shell">';
+                echo '<div class="sec-head"><div><div class="sec-index">04 / Upgrade</div><h2 class="sec-title">想赚更多？<em>升级</em>提成。</h2></div>';
+                echo '<p class="sec-note">一次付费，提成比例永久提高。</p></div>';
+                echo '<div class="feats">';
+                foreach ($pks as $k => $pk) {
+                    echo '<div class="feat rv"><span class="n">0' . ($k + 1) . '</span><h3>' . e($pct((float)$pk['rate'])) . '% 提成<span class="muted" style="font-weight:400"> · ¥' . e(money((float)$pk['price'])) . '</span></h3><p>一次付费，终身有效。升级后每笔订单按 ' . e($pct((float)$pk['rate'])) . '% 结算，进入推广中心即可在线升级。</p></div>';
+                }
+                echo '</div></div></section>';
+            }
+
+            echo '<section class="sec" style="padding-top:0"><div class="shell">';
+            echo '<div class="sec-head"><div><div class="sec-index">' . ($pks ? '05' : '04') . ' / FAQ</div><h2 class="sec-title">你可能想问。</h2></div></div>';
+            echo '<div style="max-width:760px;border-top:1px solid var(--line)">';
+            $faq = [
+                ['怎么算我的推广单？', '对方点开你的专属链接后 30 天内在本站下单，系统自动记为你成交；自己给自己下单不计佣金。'],
+                ['佣金怎么提现？', ($mw > 0 ? '佣金满 ¥' . money($mw) . ' 可申请提现' : '佣金随时可申请提现') . '，支持支付宝和 USDT：支付宝约 24-48 小时到账，USDT 5 分钟内到账。'],
+                ['需要先买套餐吗？', '不需要。推广本身免费，只要有人通过你的链接下单就能赚提成。'],
+                [$maxRate > $base ? '提成能再高吗？' : '提成怎么算？', $maxRate > $base ? '可以。付费升级后提成比例永久提高，最高 ' . $pct($maxRate) . '%。' : '按每笔订单金额的 ' . $pct($base) . '% 计算，自动入账。'],
+            ];
+            foreach ($faq as $q) {
+                echo '<details style="border-bottom:1px solid var(--line-soft);padding:18px 0"><summary>' . e($q[0]) . '</summary><p class="muted small" style="margin:12px 0 0;line-height:1.75">' . e($q[1]) . '</p></details>';
+            }
+            echo '</div></div></section>';
+
+            echo '<section class="cta"><div class="shell">';
+            echo '<p class="serif rv">Start earning.</p>';
+            echo '<h2 class="rv" style="--d:80ms">把链接发出去，<br>剩下交给系统。</h2>';
+            echo '<p class="rv" style="--d:150ms">输入邮箱就能拿到专属推广链接，有人下单就有佣金。</p>';
+            echo '<div class="hero-actions rv" style="--d:200ms;justify-content:center"><a class="btn" href="#join">生成我的推广链接' . $arrow . '</a><a class="btn ghost" href="/">看看套餐</a></div>';
+            echo '</div></section>';
             return;
         }
         $st = aff_stats((int)$aff['id']);
@@ -1364,7 +1463,7 @@ elseif ($path === '/promo') {
         }
         echo '<script>function affCopy(b){var i=document.getElementById("afflink");i.select();i.setSelectionRange(0,9999);try{navigator.clipboard.writeText(i.value);}catch(e){document.execCommand("copy");}b.innerText="已复制";setTimeout(function(){b.innerText="复制";},1500);}</script>';
         echo '</div>';
-    }, ['no_alerts' => true]);
+    }, ['no_alerts' => true, 'bare' => !$aff]);
 }
 
 elseif ($path === '/query') {
@@ -2583,6 +2682,7 @@ elseif ($path === '/admin/settings') {
         if ($fullForm) {
             set_setting('verify_order', isset($_POST['verify_order']) ? '1' : '0');
             set_setting('verify_withdraw', isset($_POST['verify_withdraw']) ? '1' : '0');
+            set_setting('verify_promo', isset($_POST['verify_promo']) ? '1' : '0');
             if (isset($_POST['geetest_form'])) set_setting('geetest_on', isset($_POST['geetest_on']) ? '1' : '0');
             if (isset($_POST['turnstile_form'])) set_setting('turnstile_on', isset($_POST['turnstile_on']) ? '1' : '0');
             if (isset($_POST['turnstile_on']) && isset($_POST['geetest_on'])) {
@@ -2903,6 +3003,7 @@ $gtOn = geetest_enabled();
         echo '<details class="fold sub" open><summary>验证设置（人机验证生效范围）</summary><div class="foldbody">';
         echo '<label class="row"><input type="checkbox" name="verify_order" value="1"' . (verify_order_enabled() ? ' checked' : '') . '> 订单提交验证（提交订单前必须完成人机验证）</label>';
         echo '<label class="row"><input type="checkbox" name="verify_withdraw" value="1"' . (verify_withdraw_enabled() ? ' checked' : '') . '> 提现验证（推广返佣申请提现时必须完成人机验证）</label>';
+        echo '<label class="row"><input type="checkbox" name="verify_promo" value="1"' . (verify_promo_enabled() ? ' checked' : '') . '> 推广验证（生成/查询推广链接时必须完成人机验证）</label>';
         echo '<p class="muted small">先在下面启用极验或 Cloudflare Turnstile 其中一种，再在这里勾选哪些场景需要验证，可随时取消。</p>';
         echo '</div></details>';
         echo '<details class="fold sub"><summary>人机验证（极验 v4） ' . ($gtOn ? '<span class="pill ok">已启用</span>' : '<span class="pill warn">未启用</span>') . '</summary><div class="foldbody">';
@@ -3060,6 +3161,7 @@ elseif ($path === '/admin/promo') {
             set_setting('aff_packages', trim((string)($_POST['aff_packages'] ?? '')));
             set_setting('aff_usdt_auto', isset($_POST['aff_usdt_auto']) ? '1' : '0');
             set_setting('verify_withdraw', isset($_POST['verify_withdraw']) ? '1' : '0');
+            set_setting('verify_promo', isset($_POST['verify_promo']) ? '1' : '0');
             if (array_key_exists('aff_okx_key', $_POST)) set_setting('aff_okx_key', trim((string)$_POST['aff_okx_key']));
             if (!empty($_POST['aff_okx_secret'])) set_setting('aff_okx_secret', secret_encrypt(trim((string)$_POST['aff_okx_secret'])));
             if (!empty($_POST['aff_okx_pass'])) set_setting('aff_okx_pass', secret_encrypt(trim((string)$_POST['aff_okx_pass'])));
@@ -3216,6 +3318,7 @@ elseif ($path === '/admin/promo') {
         echo '<label>USDT 提现汇率（1 USDT 折合人民币，如 7.2）<input type="number" name="aff_usdt_rate" step="0.0001" min="0.01" value="' . e((string)aff_usdt_rate()) . '"></label>';
         echo '<label class="row"><input type="checkbox" name="aff_usdt_auto" value="1"' . (aff_okx_auto_enabled() ? ' checked' : '') . '> 开启 USDT 自动提现（用户申请 USDT 提现时自动通过 OKX 提币，无需人工处理）</label>';
         echo '<label class="row"><input type="checkbox" name="verify_withdraw" value="1"' . (verify_withdraw_enabled() ? ' checked' : '') . '> 提现时启用 Cloudflare 人机验证（用户申请提现前需通过验证）</label>';
+        echo '<label class="row"><input type="checkbox" name="verify_promo" value="1"' . (verify_promo_enabled() ? ' checked' : '') . '> 生成/查询推广链接时启用 Cloudflare 人机验证</label>';
         echo '<div class="row2"><label>欧易 API Key<input type="text" name="aff_okx_key" value="' . e((string)setting('aff_okx_key', '')) . '" placeholder="OKX 的 API Key"></label>';
         echo '<label>欧易 Secret Key<input type="password" name="aff_okx_secret" placeholder="' . (setting('aff_okx_secret', '') !== '' ? '已保存，留空不修改' : 'OKX 的 Secret Key') . '"></label></div>';
         echo '<label>欧易 Passphrase<input type="password" name="aff_okx_pass" placeholder="' . (setting('aff_okx_pass', '') !== '' ? '已保存，留空不修改' : '创建 API Key 时设置的 Passphrase') . '"></label>';

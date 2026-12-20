@@ -124,11 +124,13 @@ function turnstile_check(): array {
 /** 购买页调用：Turnstile 优先，否则极验 */
 function verify_order_enabled(): bool { return setting('verify_order', '1') !== '0'; }
 function verify_withdraw_enabled(): bool { return setting('verify_withdraw', '1') === '1'; }
+function verify_promo_enabled(): bool { return setting('verify_promo', '1') === '1'; }
 
 /** 当前场景是否需要人机验证（引擎已启用 + 该场景被勾选） */
 function human_required(string $ctx = 'order'): bool {
     if (!turnstile_enabled() && !geetest_enabled()) return false;
     if ($ctx === 'withdraw') return verify_withdraw_enabled();
+    if ($ctx === 'promo') return verify_promo_enabled();
     return verify_order_enabled();
 }
 
