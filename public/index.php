@@ -238,9 +238,13 @@ function nav(array $opt = []): void {
             $fixedTitle = ['首页' => 1, '套餐' => 1, '我的订阅' => 1, '使用教程' => 1];
             $custom = [];
             foreach ($links as $l) {
-                $cp = parse_url($l['url'], PHP_URL_PATH) ?: '/';
-                $cp = rtrim($cp, '/'); if ($cp === '') $cp = '/';
-                if (isset($fixedPath[$cp]) || isset($fixedTitle[trim($l['title'])])) continue;
+                if (isset($fixedTitle[trim($l['title'])])) continue;
+                // 站外链接（https://其他域名/ 路径为 /）不能被站内固定路径过滤掉
+                if (!preg_match('#^https?://#i', $l['url'])) {
+                    $cp = parse_url($l['url'], PHP_URL_PATH) ?: '/';
+                    $cp = rtrim($cp, '/'); if ($cp === '') $cp = '/';
+                    if (isset($fixedPath[$cp])) continue;
+                }
                 $custom[] = $l;
             }
             if ($custom) { echo '<div class="drawerhr"></div>'; foreach ($custom as $l) { $ext = (bool)preg_match('#^https?://#i', $l['url']); echo '<a href="' . e($l['url']) . '"' . ($ext ? ' target="_blank" rel="noopener"' : '') . '>' . e($l['title']) . '</a>'; } }
