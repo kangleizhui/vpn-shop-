@@ -473,9 +473,10 @@ main.wrap .hero .sub{margin:12px 0 0;max-width:560px;font-size:14.5px;line-heigh
 .dlcard:hover{border-color:rgba(255,255,255,.28);background:rgba(255,255,255,.045)}
 .dlcard .os{font-size:15px;color:#f0f0f0}
 .dlcard .meta{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:#8f8f8f;margin-bottom:10px}
-.dlcard .btn{margin-top:auto;align-self:flex-start}
+.dlbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+.dlcard .dlbtns .btn{margin-top:0;align-self:auto}
 .tut-os{display:inline-flex;margin:20px 0 8px;padding:3px 9px;border:1px solid var(--line);border-radius:3px;
-  font-family:var(--mono);font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:#bdbdbd}
+  font-family:var(--mono);font-size:9px;letter-spacing:.18em;text-transform:none;color:#bdbdbd}
 .tut-ol{margin:0;padding-left:20px;color:#a8a8a8;font-size:13.5px;line-height:1.95}
 .tut-ol li{margin-bottom:4px}
 .tut-ol li::marker{color:#8f8f8f}

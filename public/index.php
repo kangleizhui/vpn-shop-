@@ -3763,11 +3763,14 @@ elseif ($path === '/tutorial') {
         echo '<p class="muted small" style="margin:6px 0 0">选择你正在使用的设备下载安装，装好后看第 3 步导入订阅。</p>';
         echo '<div class="tutdl">';
         echo '<div class="dlcard"><div class="os">🪟 Windows</div><div class="meta">安装版 · x64 · 约 49 MB</div>'
-           . '<a class="btn" href="' . e($dlWin) . '"' . ($local ? ' download' : ' target="_blank" rel="noopener"') . '>下载 Windows 版</a></div>';
+           . '<div class="dlbtns"><a class="btn" href="' . e($dlWin) . '"' . ($local ? ' download' : ' target="_blank" rel="noopener"') . '>下载 Windows 版</a>'
+           . '<a class="btn ghost" href="https://www.transfernow.net/dl/20261221slu8FWJO" target="_blank" rel="noopener">备用下载</a></div></div>';
         echo '<div class="dlcard"><div class="os">🤖 Android</div><div class="meta">通用版 · Android 7.0+ · 约 180 MB</div>'
-           . '<a class="btn" href="' . e($dlApk) . '"' . ($local ? ' download' : ' target="_blank" rel="noopener"') . '>下载安卓版</a></div>';
+           . '<div class="dlbtns"><a class="btn" href="' . e($dlApk) . '"' . ($local ? ' download' : ' target="_blank" rel="noopener"') . '>下载安卓版</a>'
+           . '<a class="btn ghost" href="https://www.transfernow.net/dl/202612217E4S2wzc" target="_blank" rel="noopener">备用下载</a></div></div>';
         echo '<div class="dlcard"><div class="os">🍎 macOS</div><div class="meta">DMG · Intel / Apple 芯片 · 约 120 MB</div>'
-           . '<a class="btn" href="' . e($dlMac) . '"' . ($local ? ' download' : ' target="_blank" rel="noopener"') . '>下载 Mac 版</a></div>';
+           . '<div class="dlbtns"><a class="btn" href="' . e($dlMac) . '"' . ($local ? ' download' : ' target="_blank" rel="noopener"') . '>下载 Mac 版</a>'
+           . '<a class="btn ghost" href="https://www.transfernow.net/dl/20261221UQ3qU7vG" target="_blank" rel="noopener">备用下载</a></div></div>';
         echo '<div class="dlcard"><div class="os">📱 iPhone / iPad</div><div class="meta">App Store · 需要 iOS 15 或更高</div>'
            . '<a class="btn" href="https://apps.apple.com/us/app/hiddify-proxy-vpn/id6596777532" target="_blank" rel="noopener">前往 App Store</a></div>';
         echo '</div></section>';
